@@ -171,18 +171,67 @@ def userdata_dir(root, account_id):
     return Path(root) / "userdata" / str(account_id)
 
 
-def find_libraries(root):
-    """Library folder paths listed in libraryfolders.vdf, with their app counts."""
+def _library_entries(root):
+    """(folder, content ID or None) for each library in libraryfolders.vdf."""
     path = Path(root) / "steamapps" / "libraryfolders.vdf"
     if not path.is_file():
         return []
     data = vdf.get_path(vdf.load(path), "libraryfolders") or {}
-    libraries = []
-    for entry in data.values():
-        if isinstance(entry, dict) and "path" in entry:
-            folder = Path(entry["path"])
-            libraries.append((folder, count_manifests(folder)))
-    return libraries
+    return [
+        (Path(entry["path"]), entry.get("contentid"))
+        for entry in data.values()
+        if isinstance(entry, dict) and "path" in entry
+    ]
+
+
+def find_libraries(root):
+    """Library folder paths listed in libraryfolders.vdf, with their app counts."""
+    return [(folder, count_manifests(folder)) for folder, _content_id in _library_entries(root)]
+
+
+def _folder_identity(folder):
+    # Device and inode match however the drive is mounted; None if it cannot be reached.
+    try:
+        info = (Path(folder) / "steamapps").stat()
+    except OSError:
+        return None
+    return info.st_dev, info.st_ino
+
+
+def _marker_content_id(folder):
+    # Each library other than Steam's own folder keeps its content ID in libraryfolder.vdf.
+    try:
+        return vdf.get_path(vdf.load(Path(folder) / "libraryfolder.vdf"), "libraryfolder", "contentid")
+    except (OSError, ValueError):
+        return None
+
+
+def duplicate_libraries(root, extras=()):
+    """{folder: the folder used instead} for paths that lead to a library listed under another path.
+
+    Steam keeps an entry per path, so a drive reached through two mount points, such
+    as /run/media/<user>/<label> before it was given a fixed one, is listed twice.
+    """
+    candidates = _library_entries(root) + [(Path(p), None) for p in extras]
+    checked = []
+    for index, (folder, listed_id) in enumerate(candidates):
+        identity = _folder_identity(folder)
+        content_id = (_marker_content_id(folder) or listed_id) if identity else listed_id
+        # Kept first: folders that can be reached, then those with a fixed mount point.
+        rank = (identity is None, str(folder).startswith("/run/media/"), index)
+        checked.append((rank, folder, identity, content_id))
+    duplicates, by_identity, by_content_id = {}, {}, {}
+    for _rank, folder, identity, content_id in sorted(checked, key=lambda c: c[0]):
+        kept = by_identity.get(identity) if identity else None
+        kept = kept or (by_content_id.get(content_id) if content_id else None)
+        if kept is not None and kept != folder:
+            duplicates[str(folder)] = kept
+            continue
+        if identity:
+            by_identity.setdefault(identity, folder)
+        if content_id:
+            by_content_id.setdefault(content_id, folder)
+    return duplicates
 
 
 def unregister_library(root, folder):

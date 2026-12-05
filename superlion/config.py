@@ -74,14 +74,16 @@ class Config:
         return steam_paths.kind_for_root(self.steam_root)
 
     def library_folders(self):
-        """Enabled library folders, in libraryfolders.vdf order, then extras."""
+        """Enabled library folders, in libraryfolders.vdf order, then extras, each library once."""
+        duplicates = steam_paths.duplicate_libraries(self.steam_root, self.extra_libraries)
         folders = [
             path
             for path, _count in steam_paths.find_libraries(self.steam_root)
-            if str(path) not in self.disabled_libraries
+            if str(path) not in self.disabled_libraries and str(path) not in duplicates
         ]
         known = {str(p) for p in folders}
-        folders += [Path(p) for p in self.extra_libraries if p not in known]
+        extras = [Path(p) for p in self.extra_libraries]
+        folders += [p for p in extras if str(p) not in known and str(p) not in duplicates]
         return folders
 
     def problems(self):

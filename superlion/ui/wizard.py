@@ -356,19 +356,23 @@ def item_count(count):
     return f"{count} installed item{'s' if count != 1 else ''}"
 
 
-def show_folder_status(row, folder):
+def show_folder_status(row, folder, duplicate_of):
     # Returns a function that checks the folder again and updates row.
+    # duplicate_of(folder) gives the folder used instead of this one, or None.
     icon = Gtk.Image(icon_name="dialog-warning-symbolic", tooltip_text="Not available")
     icon.add_css_class("warning")
     row.add_prefix(icon)
 
     def update():
+        kept = duplicate_of(folder)
         reachable = steam_paths.is_library_folder(folder)
-        icon.set_visible(not reachable)
-        row.set_subtitle(
-            item_count(steam_paths.count_manifests(folder)) if reachable
-            else "Not available: the drive may not be connected"
-        )
+        icon.set_visible(not reachable and kept is None)
+        if kept is not None:
+            row.set_subtitle(f"Same library as {short_path(kept)}, so its games are shown from there")
+        elif reachable:
+            row.set_subtitle(item_count(steam_paths.count_manifests(folder)))
+        else:
+            row.set_subtitle("Not available: the drive may not be connected")
 
     update()
     return update
@@ -413,7 +417,7 @@ def library_groups(add_group, state, get_parent, on_rescan=None, show_games=None
         main = Path(state.steam_root).resolve()
         for folder, _count in steam_paths.find_libraries(state.steam_root):
             row = Adw.SwitchRow(title=short_path(folder), active=str(folder) not in disabled)
-            show_folder_status(row, folder)
+            show_folder_status(row, folder, duplicate_of)
             if Path(folder).resolve() != main:
                 remove = Gtk.Button(icon_name="user-trash-symbolic", tooltip_text="Remove From Steam", valign=Gtk.Align.CENTER)
                 remove.add_css_class("flat")
@@ -473,6 +477,10 @@ def library_groups(add_group, state, get_parent, on_rescan=None, show_games=None
     )
     add_group(extra_group)
     extras = list(state.extra_libraries)
+
+    def duplicate_of(folder):
+        return steam_paths.duplicate_libraries(state.steam_root, extras).get(str(folder))
+
     error_label = Gtk.Label(xalign=0, wrap=True, margin_top=6, visible=False)
     error_label.add_css_class("error")
     error_label.add_css_class("caption")
@@ -481,7 +489,7 @@ def library_groups(add_group, state, get_parent, on_rescan=None, show_games=None
 
     def add_extra_row(path):
         row = Adw.ActionRow(title=short_path(path))
-        updates[path] = show_folder_status(row, path)
+        updates[path] = show_folder_status(row, path, duplicate_of)
         remove = Gtk.Button(icon_name="user-trash-symbolic", tooltip_text="Remove", valign=Gtk.Align.CENTER)
         remove.add_css_class("flat")
 
@@ -512,6 +520,11 @@ def library_groups(add_group, state, get_parent, on_rescan=None, show_games=None
                 return
             if not steam_paths.is_library_folder(path):
                 error_label.set_label("This folder is not a Steam library: it has no steamapps folder.")
+                error_label.set_visible(True)
+                return
+            kept = steam_paths.duplicate_libraries(state.steam_root, extras + [path]).get(str(Path(path)))
+            if kept is not None:
+                error_label.set_label(f"This folder is the same library as {short_path(kept)}, which is already used.")
                 error_label.set_visible(True)
                 return
             error_label.set_visible(False)
