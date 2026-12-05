@@ -1,5 +1,5 @@
 Name:           superlion
-Version:        0.11.1
+Version:        0.11.2
 Release:        1%{?dist}
 Summary:        Native Linux app for your Steam library
 License:        GPL-3.0-or-later
@@ -65,6 +65,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/uk.co.solarflareit.Su
 %{_datadir}/dnf5/repos.override.d/50-superlion.repo
 
 %changelog
+* Sat Dec 05 2026 Tom <tom@solarflareit.co.uk> - 0.11.2-1
+- A library Steam lists under two paths, such as a drive once reached through /run/media, is shown once and no longer raises the unavailable folder banner.
+
 * Mon Nov 23 2026 Tom <tom@solarflareit.co.uk> - 0.11.1-1
 - Read Steam's new sharded app data from the Steam client beta, so VR Games, release dates, genres and update checks work again.
 
