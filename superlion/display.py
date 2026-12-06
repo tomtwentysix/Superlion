@@ -209,5 +209,22 @@ def restore(stream_display=""):
         layout = json.loads(SAVED_PATH.read_text())
     except (OSError, ValueError):
         return
-    _apply(_state()[0], _without(layout, stream_display) if stream_display else layout)
-    os.remove(SAVED_PATH)
+    try:
+        serial, monitors, _layout, _sizes = _state()
+        if stream_display:
+            layout = _without(layout, stream_display)
+        # Monitors unplugged during the stream are left out, or Mutter refuses the whole layout.
+        for lm in layout:
+            lm[5] = [spec for spec in lm[5]
+                     if any(m["id"] == spec[1] for m in monitors.get(spec[0], {}).get("modes", []))]
+        layout = [lm for lm in layout if lm[5]]
+        if layout:
+            if not any(lm[4] for lm in layout):
+                layout[0][4] = True
+            left, top = min(lm[0] for lm in layout), min(lm[1] for lm in layout)
+            for lm in layout:
+                lm[0] -= left
+                lm[1] -= top
+            _apply(serial, layout)
+    finally:
+        SAVED_PATH.unlink(missing_ok=True)
