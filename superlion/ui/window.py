@@ -79,7 +79,7 @@ class SuperlionWindow(Adw.ApplicationWindow):
         self.set_content(self.toasts)
 
         # Banners follow the visible page so they show under its header bar.
-        self.setup_banner = Adw.Banner(button_label="Open Preferences")
+        self.setup_banner = Adw.Banner(use_markup=False, button_label="Open Preferences")
         self.setup_banner.connect(
             "button-clicked", lambda *_: self.get_application().activate_action("preferences", None)
         )
@@ -906,7 +906,7 @@ class SuperlionWindow(Adw.ApplicationWindow):
             self.toast(f"Steam could not be opened: {error.message}")
 
     def toast(self, text):
-        self.toasts.add_toast(Adw.Toast(title=text))
+        self.toasts.add_toast(Adw.Toast(use_markup=False, title=text))
 
     def run_setup(self, first_run=False):
         if self.moving:

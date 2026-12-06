@@ -92,7 +92,7 @@ class ProtonGroup(Adw.PreferencesGroup):
 
     def toast(self, text):
         if self.dialog.get_mapped():
-            self.dialog.add_toast(Adw.Toast(title=text))
+            self.dialog.add_toast(Adw.Toast(use_markup=False, title=text))
         else:
             self.window.toast(text)
 

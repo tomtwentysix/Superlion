@@ -463,7 +463,7 @@ class LaunchOptionsEditor(Adw.Dialog):
     def _use_preset(self, preset):
         self._set_text(preset.options)
         self._read_text(preset.options)
-        self.toasts.add_toast(Adw.Toast(title=f"Using “{preset.name}”"))
+        self.toasts.add_toast(Adw.Toast(use_markup=False, title=f"Using “{preset.name}”"))
 
     def _save_as_preset(self):
         options = self.text()
@@ -472,12 +472,12 @@ class LaunchOptionsEditor(Adw.Dialog):
             return
         existing = launch_presets.find_by_options(options)
         if existing:
-            self.toasts.add_toast(Adw.Toast(title=f"Already saved as “{existing.name}”"))
+            self.toasts.add_toast(Adw.Toast(use_markup=False, title=f"Already saved as “{existing.name}”"))
             return
 
         def save(name):
             launch_presets.add(name, options)
-            self.toasts.add_toast(Adw.Toast(title=f"Saved as “{name}”"))
+            self.toasts.add_toast(Adw.Toast(use_markup=False, title=f"Saved as “{name}”"))
 
         ask_preset_name(self, options, self.game_name, save)
 

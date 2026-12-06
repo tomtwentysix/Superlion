@@ -59,7 +59,7 @@ class Choice(GObject.Object):
         group.add(self.combo)
 
         if kind == "folder":
-            self.other_row = Adw.ActionRow(title=other_title or "Folder", subtitle="None chosen")
+            self.other_row = Adw.ActionRow(use_markup=False, title=other_title or "Folder", subtitle="None chosen")
             button = Gtk.Button(label="Choose…", valign=Gtk.Align.CENTER)
             button.connect("clicked", self._on_choose_folder)
             self.other_row.add_suffix(button)
@@ -173,7 +173,7 @@ def install_choices(add_group, state):
     # Returns the (folder, command) Choices.
     summary = Adw.PreferencesGroup(title="Steam Installation")
     add_group(summary)
-    found = Adw.ActionRow()
+    found = Adw.ActionRow(use_markup=False)
     found.add_prefix(Gtk.Image(icon_name="applications-games-symbolic"))
     change = Gtk.Button(label="Change…", valign=Gtk.Align.CENTER)
     found.add_suffix(change)
@@ -454,7 +454,8 @@ def library_groups(add_group, state, get_parent, on_rescan=None, show_games=None
             group.remove(steam_error)
         main = Path(state.steam_root).resolve()
         for folder, _count in steam_paths.find_libraries(state.steam_root):
-            row = Adw.SwitchRow(title=short_path(folder), active=str(folder) not in disabled)
+            row = Adw.SwitchRow(use_markup=False, active=str(folder) not in disabled)
+            row.set_title(short_path(folder))
             show_folder_status(row, folder, duplicate_of)
             if Path(folder).resolve() != main:
                 remove = Gtk.Button(icon_name="user-trash-symbolic", tooltip_text="Remove From Steam", valign=Gtk.Align.CENTER)
@@ -526,7 +527,8 @@ def library_groups(add_group, state, get_parent, on_rescan=None, show_games=None
     updates = {}
 
     def add_extra_row(path):
-        row = Adw.ActionRow(title=short_path(path))
+        row = Adw.ActionRow(use_markup=False)
+        row.set_title(short_path(path))
         updates[path] = show_folder_status(row, path, duplicate_of)
         remove = Gtk.Button(icon_name="user-trash-symbolic", tooltip_text="Remove", valign=Gtk.Align.CENTER)
         remove.add_css_class("flat")
@@ -763,7 +765,8 @@ class SetupWizard(Adw.Dialog):
             ("Sunshine", status_text()),
             ("Stream Display", display_label(state.stream_display)),
         ]:
-            row = Adw.ActionRow(title=title, subtitle=value)
+            row = Adw.ActionRow(use_markup=False, title=title)
+            row.set_subtitle(value)
             row.add_css_class("property")
             group.add(row)
         page.prefs.add(group)

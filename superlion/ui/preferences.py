@@ -43,7 +43,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
 
         streaming = Adw.PreferencesPage(title="Streaming", icon_name="tv-symbolic")
         streaming.add(SunshineGroup())
-        streaming.add(StreamOptions(self.state, lambda text: self.add_toast(Adw.Toast(title=text))))
+        streaming.add(StreamOptions(self.state, lambda text: self.add_toast(Adw.Toast(use_markup=False, title=text))))
         self.add(streaming)
 
         accounts = Adw.PreferencesPage(title="Accounts", icon_name="system-users-symbolic")
@@ -90,7 +90,7 @@ class PreferencesDialog(Adw.PreferencesDialog):
             try:
                 shortcuts.install_script() if row.get_active() else shortcuts.remove_script()
             except OSError as error:
-                self.add_toast(Adw.Toast(title=f"The Files script could not be changed: {error.strerror}"))
+                self.add_toast(Adw.Toast(use_markup=False, title=f"The Files script could not be changed: {error.strerror}"))
 
         row.connect("notify::active", toggled)
         group.add(row)

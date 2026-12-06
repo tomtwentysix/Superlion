@@ -2,7 +2,7 @@
 
 import os
 
-from gi.repository import Adw, GObject, Gtk
+from gi.repository import Adw, GLib, GObject, Gtk
 
 from .. import shortcuts, steam_settings
 
@@ -44,7 +44,10 @@ class AddShortcutDialog(Adw.Dialog):
         self.set_child(toolbar)
 
     def _build_group(self, config, path):
-        group = Adw.PreferencesGroup(title=os.path.basename(path), description=os.path.dirname(path))
+        group = Adw.PreferencesGroup(
+            title=GLib.markup_escape_text(os.path.basename(path)),
+            description=GLib.markup_escape_text(os.path.dirname(path)),
+        )
         name = Adw.EntryRow(title="Name", text=shortcuts.default_name(path))
         name.connect("changed", lambda *_: self._update_add())
         group.add(name)
@@ -84,10 +87,10 @@ class AddShortcutDialog(Adw.Dialog):
         def grant(_button):
             error = shortcuts.grant_flatpak_access(folder)
             if error:
-                self.toasts.add_toast(Adw.Toast(title=error))
+                self.toasts.add_toast(Adw.Toast(use_markup=False, title=error))
                 return
             row.set_title("Access Given")
-            row.set_subtitle(f"Steam can read {folder} once it restarts.")
+            row.set_subtitle(GLib.markup_escape_text(f"Steam can read {folder} once it restarts."))
             button.set_visible(False)
 
         button.connect("clicked", grant)

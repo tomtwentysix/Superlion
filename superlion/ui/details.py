@@ -26,7 +26,10 @@ def format_date(timestamp):
 
 
 def info_row(title, value):
-    row = Adw.ActionRow(title=title, subtitle=value, subtitle_selectable=True)
+    # Set after use-markup is off: rows parse text given at construction as markup.
+    row = Adw.ActionRow(use_markup=False, subtitle_selectable=True)
+    row.set_title(title)
+    row.set_subtitle(value)
     row.add_css_class("property")
     return row
 
