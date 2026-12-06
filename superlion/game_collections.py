@@ -46,7 +46,7 @@ def _modified_path(config):
 def load_steam(config):
     # Dynamic collections are left out, as only Steam can evaluate their filters.
     try:
-        entries = json.loads(_namespace_path(config).read_text())
+        entries = json.loads(_namespace_path(config).read_text(encoding="utf-8"))
     except (OSError, ValueError):
         return []
     found = []
@@ -256,8 +256,8 @@ def sync_to_steam(config, include_own=True):
     store = _load_store()
     path, modified_path = _namespace_path(config), _modified_path(config)
     # Steam writes the file once an account has collections; until then it starts empty.
-    entries = json.loads(path.read_text()) if path.is_file() else []
-    modified = json.loads(modified_path.read_text()) if modified_path.is_file() else []
+    entries = json.loads(path.read_text(encoding="utf-8")) if path.is_file() else []
+    modified = json.loads(modified_path.read_text(encoding="utf-8")) if modified_path.is_file() else []
     index = {key: i for i, (key, _entry) in enumerate(entries)}
     now = int(time.time())
 
@@ -319,7 +319,7 @@ def sync_to_steam(config, include_own=True):
     path.parent.mkdir(parents=True, exist_ok=True)
     for target, data in ((path, entries), (modified_path, modified)):
         tmp = target.with_name(f".{target.name}.tmp")
-        tmp.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False))
+        tmp.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False), encoding="utf-8")
         if target.is_file():
             os.chmod(tmp, target.stat().st_mode & 0o7777)
         os.replace(tmp, target)
