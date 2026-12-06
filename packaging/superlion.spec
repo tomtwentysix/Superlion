@@ -1,5 +1,5 @@
 Name:           superlion
-Version:        0.11.4
+Version:        0.11.5
 Release:        1%{?dist}
 Summary:        Native Linux app for your Steam library
 License:        GPL-3.0-or-later
@@ -65,6 +65,12 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/uk.co.solarflareit.Su
 %{_datadir}/dnf5/repos.override.d/50-superlion.repo
 
 %changelog
+* Sun Dec 06 2026 Tom <tom@solarflareit.co.uk> - 0.11.5-1
+- A Turn Off Between Streams switch lets a monitor in everyday use be the Stream Display.
+- API keys can be kept in a file, at the user's choice, when no keyring is available.
+- Owned games and waiting changes are kept separate for each Steam account, and the store's games and wishlist are used only for the chosen account.
+- The window no longer freezes while the keyring unlocks, Steam's app data is read or a slow drive is scanned.
+
 * Sun Dec 06 2026 Tom <tom@solarflareit.co.uk> - 0.11.4-1
 - Names and paths containing & or < show as written.
 - A waiting change that cannot be written no longer blocks the others.
