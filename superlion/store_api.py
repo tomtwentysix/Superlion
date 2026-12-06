@@ -289,6 +289,7 @@ def format_price(cents, currency):
     if cents == 0:
         return "Free"
     symbol = CURRENCY_SYMBOLS.get(currency, f"{currency} ")
+    # Steam gives every currency in hundredths, these included.
     if currency in NO_DECIMALS:
-        return f"{symbol}{cents:,}"
+        return f"{symbol}{cents // 100:,}"
     return f"{symbol}{cents / 100:,.2f}"

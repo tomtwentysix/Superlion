@@ -367,7 +367,7 @@ def region_choice(add_group, state):
         title="Store Region",
         description=(
             "Sets the currency and prices shown in the store. Automatic uses your "
-            "Steam account's country once you sign in, and the United Kingdom until then."
+            "Steam account's country once you sign in, and your system language's country until then."
         ),
     )
     add_group(group)

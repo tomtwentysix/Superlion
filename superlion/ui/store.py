@@ -779,6 +779,17 @@ class StoreAppPage(Adw.NavigationPage):
             ),
             "missing",
         )
+        retry = Gtk.Button(label="Try Again", halign=Gtk.Align.CENTER)
+        retry.add_css_class("pill")
+        self.stack.add_named(
+            Adw.StatusPage(
+                icon_name="network-offline-symbolic",
+                title="Store Page Not Loaded",
+                description="Steam could not be reached. Check your connection and try again.",
+                child=retry,
+            ),
+            "failed",
+        )
 
         toolbar = Adw.ToolbarView(content=self.stack)
         header = Adw.HeaderBar()
@@ -805,15 +816,23 @@ class StoreAppPage(Adw.NavigationPage):
             return data, summary, options
 
         def done(result, error):
-            if error or not result or not result[0]:
+            if error:
+                self.stack.set_visible_child_name("failed")
+                return
+            if not result[0]:
                 self.stack.set_visible_child_name("missing")
                 return
             self._build(*result)
             self.stack.set_visible_child_name("page")
 
+        def start(*_):
+            self.stack.set_visible_child_name("loading")
+            auth.run_async(load, done)
+
         self.media = None
         self.connect("hidden", lambda *_: self.media and self.media.pause())
-        auth.run_async(load, done)
+        retry.connect("clicked", start)
+        start()
 
     def release(self):
         if self.media:

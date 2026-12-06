@@ -95,13 +95,23 @@ def run_in_store(script, args, callback):
         _running.discard(view)
         callback(value)
 
+    failed = []
+
     def loaded(view, event):
-        if event == WebKit.LoadEvent.FINISHED:
-            view.disconnect(handler)
-            variant = GLib.Variant("a{sv}", {key: GLib.Variant("s", str(v)) for key, v in args.items()})
-            view.call_async_javascript_function(script, -1, variant, None, None, None, done)
+        if event != WebKit.LoadEvent.FINISHED:
+            return
+        view.disconnect(handler)
+        # WebKit finishes on its own error page after a failed load, where the
+        # script would report the user as signed out.
+        if failed:
+            _running.discard(view)
+            callback(None)
+            return
+        variant = GLib.Variant("a{sv}", {key: GLib.Variant("s", str(v)) for key, v in args.items()})
+        view.call_async_javascript_function(script, -1, variant, None, None, None, done)
 
     handler = view.connect("load-changed", loaded)
+    view.connect("load-failed", lambda *_: failed.append(True))
     _running.add(view)
     view.load_uri("https://store.steampowered.com/cart/")
 

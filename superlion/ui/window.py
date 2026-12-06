@@ -44,6 +44,15 @@ def will_close_text(names):
     return f"{listed} will close if Steam restarts now."
 
 
+
+def locale_country():
+    """The country of the system language, such as "DE" for de_DE.UTF-8, or ""."""
+    for name in GLib.get_language_names():
+        territory = name.split(".")[0].split("@")[0].partition("_")[2]
+        if len(territory) == 2 and territory.isalpha():
+            return territory.upper()
+    return ""
+
 class SuperlionWindow(Adw.ApplicationWindow):
     def __init__(self, **kwargs):
         super().__init__(default_width=1100, default_height=760, title="Superlion", **kwargs)
@@ -543,7 +552,7 @@ class SuperlionWindow(Adw.ApplicationWindow):
     def store_region(self):
         if self.config is not None and not self.config.region_auto and self.config.region:
             return self.config.region
-        return self.account_country or "GB"
+        return self.account_country or locale_country() or "GB"
 
     def _load_account_country(self):
         key = self.api_key

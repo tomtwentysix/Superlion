@@ -37,7 +37,7 @@ class Config:
     steam_root: str = ""
     steam_command: str = steam_paths.NATIVE_COMMAND
     account_id: int = 0
-    # Store prices: automatic uses the signed-in account's country, otherwise the UK.
+    # Store prices: automatic uses the signed-in account's country, otherwise the system language's.
     region_auto: bool = True
     region: str = "GB"  # Used only when region_auto is False.
     # Library folders from libraryfolders.vdf that the user turned off.
