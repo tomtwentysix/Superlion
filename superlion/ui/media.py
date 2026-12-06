@@ -37,6 +37,7 @@ class TrailerTile(Gtk.Overlay):
         super().__init__(height_request=MEDIA_HEIGHT, hexpand=True, overflow=Gtk.Overflow.HIDDEN)
         self.add_css_class("card")
         self.uri = movie.get("hls_h264") or movie.get("dash_h264") or ""
+        self.name = movie.get("name", "")
         self.pipeline = None
 
         self.poster = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, can_shrink=True)
@@ -62,7 +63,7 @@ class TrailerTile(Gtk.Overlay):
         self.toggle_button.connect("clicked", lambda *_: self._toggle())
 
         self.caption = Gtk.Label(
-            label=movie.get("name", ""), halign=Gtk.Align.START, valign=Gtk.Align.END,
+            label=self.name, halign=Gtk.Align.START, valign=Gtk.Align.END,
             margin_start=12, margin_bottom=12, ellipsize=Pango.EllipsizeMode.END,
         )
         self.caption.add_css_class("osd")
@@ -94,7 +95,9 @@ class TrailerTile(Gtk.Overlay):
             bus = self.pipeline.get_bus()
             bus.add_signal_watch()
             bus.connect("message::eos", lambda *_: self.stop())
-            bus.connect("message::error", lambda *_: self.stop())
+            bus.connect("message::error", lambda _bus, message: self._failed(message.parse_error()[0]))
+            # A missing video decoder is only a warning, and the sound plays on its own.
+            bus.connect("message::warning", lambda _bus, message: self._failed(message.parse_warning()[0], True))
         self.pipeline.set_state(Gst.State.PLAYING)
         self.stack.set_visible_child_name("video")
         self.play_button.set_visible(False)
@@ -110,11 +113,21 @@ class TrailerTile(Gtk.Overlay):
             self.toggle_button.set_tooltip_text("Play")
 
     def _toggle(self):
-        _ok, state, _pending = self.pipeline.get_state(0)
-        if state == Gst.State.PLAYING:
+        _ok, state, pending = self.pipeline.get_state(0)
+        if (state if pending == Gst.State.VOID_PENDING else pending) == Gst.State.PLAYING:
             self.pause()
         else:
             self.play()
+
+    def _failed(self, error, warning=False):
+        missing = error.matches(Gst.CoreError.quark(), Gst.CoreError.MISSING_PLUGIN)
+        if warning and not missing:
+            return
+        self.stop()
+        if missing:
+            self.caption.set_label("Trailers need video codecs that are not installed")
+        else:
+            self.caption.set_label(f"The trailer could not be played: {error.message}")
 
     def stop(self):
         if self.pipeline is not None:
@@ -123,6 +136,7 @@ class TrailerTile(Gtk.Overlay):
             self.pipeline = None
         self.stack.set_visible_child_name("poster")
         self.play_button.set_visible(True)
+        self.caption.set_label(self.name)
         self.caption.set_visible(True)
         self.toggle_button.set_visible(False)
 
