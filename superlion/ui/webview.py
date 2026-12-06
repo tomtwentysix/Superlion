@@ -210,4 +210,4 @@ class SteamWebPage(Adw.NavigationPage):
             self._open_external(uri)
 
     def _open_external(self, uri):
-        Gtk.UriLauncher(uri=uri).launch(self.window, None, None)
+        self.window.open_website(uri)

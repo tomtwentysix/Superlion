@@ -785,8 +785,7 @@ class GameDetailsPage(Adw.NavigationPage):
         self.collections_row.set_subtitle(", ".join(names) if names else "None")
 
     def _open_folder(self, path):
-        launcher = Gtk.FileLauncher(file=Gio.File.new_for_path(str(path)))
-        launcher.launch(self.window, None, None)
+        self.window.open_folder(path)
 
     def _load_store_content(self):
         appid = self.game.props.store_appid

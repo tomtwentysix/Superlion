@@ -795,7 +795,14 @@ class SuperlionWindow(Adw.ApplicationWindow):
             self.toast(f"Steam could not be opened: {error.message}")
 
     def open_website(self, url):
-        Gtk.UriLauncher(uri=url).launch(self, None, None)
+        Gtk.UriLauncher(uri=url).launch(self, None, self._launched)
+
+    def _launched(self, launcher, result):
+        try:
+            launcher.launch_finish(result)
+        except GLib.Error as error:
+            if not error.matches(Gtk.dialog_error_quark(), Gtk.DialogError.DISMISSED):
+                self.toast(f"It could not be opened: {error.message}")
 
     def refresh_updates(self):
         if self.config:
@@ -895,7 +902,7 @@ class SuperlionWindow(Adw.ApplicationWindow):
         dialog.present(self)
 
     def open_folder(self, path):
-        Gtk.FileLauncher(file=Gio.File.new_for_path(str(path))).launch(self, None, None)
+        Gtk.FileLauncher(file=Gio.File.new_for_path(str(path))).launch(self, None, self._launched)
 
     def open_client_store(self):
         if self.steam_held():
