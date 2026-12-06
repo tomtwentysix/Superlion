@@ -526,7 +526,9 @@ class SuperlionWindow(Adw.ApplicationWindow):
     def _owned_from_store(self):
         from .store_owned import fetch_owned_appids, owned_entries
 
-        def done(appids):
+        def done(appids, other_account):
+            if other_account:
+                self.toast("The Steam store here is signed in to another account, so its games were not used")
             if not appids:
                 return  # Not signed in to the Steam website here; installed games still show.
             entries = owned_entries(appids, self.config.root)
@@ -534,7 +536,7 @@ class SuperlionWindow(Adw.ApplicationWindow):
             self.owned_entries = entries
             self._show_games()
 
-        fetch_owned_appids(done)
+        fetch_owned_appids(auth.steamid64(self.config), done)
 
     def _refresh_family(self):
         from .store_owned import fetch_family_entries

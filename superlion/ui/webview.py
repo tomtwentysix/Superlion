@@ -56,8 +56,9 @@ const response = method === "GetCart"
     : await fetch(url, {method: "POST", body: new URLSearchParams({input_json: request})});
 return JSON.stringify({signed_in: true, ok: response.ok, response: response.ok ? (await response.json()).response : null});
 """
-# The store's sign-in for Superlion: whether the user is signed in, the Web API
-# token Steam's own pages use, and the cart ({line_items, subtotal}).
+# The store's sign-in for Superlion: whether the user is signed in and as which
+# account ID, the Web API token Steam's own pages use, and the cart
+# ({line_items, subtotal}).
 STATE_SCRIPT = """
 const config = document.getElementById("application_config");
 const user = config ? JSON.parse(config.dataset.store_user_config || "{}") : {};
@@ -67,7 +68,7 @@ if (window.g_AccountID) {
     const response = await fetch(`${url}?access_token=${user.webapi_token}&user_country=${country}`);
     cart = response.ok ? (await response.json()).response.cart || {} : {};
 }
-return JSON.stringify({signed_in: Boolean(window.g_AccountID), token: user.webapi_token || "", cart});
+return JSON.stringify({signed_in: Boolean(window.g_AccountID), account: window.g_AccountID || 0, token: user.webapi_token || "", cart});
 """
 WISHLIST_SCRIPT = """
 if (!window.g_AccountID) return JSON.stringify({signed_in: false});

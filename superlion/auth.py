@@ -3,6 +3,7 @@
 Only the documented GetOwnedGames and GetPlayerSummaries calls are used.
 """
 
+import base64
 import json
 import threading
 
@@ -56,6 +57,15 @@ def run_async(func, callback):
 
 def steamid64(config):
     return str(config.account_id + STEAMID64_BASE)
+
+
+def token_steamid(token):
+    """The SteamID64 a Steam access token belongs to, from its JWT "sub" claim, or ""."""
+    try:
+        payload = token.split(".")[1]
+        return str(json.loads(base64.urlsafe_b64decode(payload + "=" * (-len(payload) % 4)))["sub"])
+    except (IndexError, KeyError, TypeError, ValueError):
+        return ""
 
 
 def load_key():

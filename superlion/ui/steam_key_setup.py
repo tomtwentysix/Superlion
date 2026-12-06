@@ -237,9 +237,18 @@ class SteamKeySetup(Gtk.Box):
     def _try_store_list(self, name):
         from .store_owned import fetch_owned_appids, owned_entries
 
-        def done(appids):
-            entries = owned_entries(appids, (self.config or self.window.config).root) if appids else []
-            if entries:
+        config = self.config or self.window.config
+
+        def done(appids, other_account):
+            entries = owned_entries(appids, config.root) if appids else []
+            if other_account:
+                self._set_status(
+                    f"Connected to {name}. Your game details are private and the Steam store here is "
+                    "signed in to another account, so only installed games will show. Sign in to the "
+                    "store as this account, or make Game details visible in your Steam privacy settings.",
+                    privacy=True,
+                )
+            elif entries:
                 self._set_status(
                     f"Connected to {name}. Your game details stay private; {len(entries)} owned "
                     "games were found through your Steam store sign-in."
@@ -254,7 +263,7 @@ class SteamKeySetup(Gtk.Box):
                 )
             self.emit("saved")
 
-        fetch_owned_appids(done)
+        fetch_owned_appids(auth.steamid64(config), done)
 
 
 class SteamKeyDialog(Adw.Dialog):

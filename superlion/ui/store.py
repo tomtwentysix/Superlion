@@ -324,6 +324,9 @@ class StoreView(Gtk.Box):
             if self.view == "cart":
                 self._show_cart()
             token = state.get("token", "")
+            if state.get("account") not in (0, config.account_id):
+                done(None, None)  # The store is signed in as another account.
+                return
             auth.run_async(lambda: store_account.wishlist(auth.steamid64(config), token), done)
 
         run_in_store(STATE_SCRIPT, {"country": self.window.store_region}, with_state)

@@ -58,17 +58,28 @@ def _fetch_json(url, callback):
     view.load_uri(url)
 
 
-def fetch_owned_appids(callback):
-    """Call callback(list of app IDs, or None if unavailable) on the main thread."""
+def fetch_owned_appids(steamid, callback):
+    """Call callback(list of app IDs or None, other_account) on the main thread.
+
+    The list is None when unavailable, and other_account is True when the store
+    is signed in to an account other than steamid, whose games are not used.
+    """
 
     def done(data):
         if not isinstance(data, dict):
-            callback(None)
+            callback(None, False)
             return
         appids = [int(a) for a in data.get("rgOwnedApps", []) if str(a).isdigit()]
-        callback(appids or None)  # Empty means the browser is not signed in to the store.
+        callback(appids or None, False)  # Empty means the browser is not signed in to the store.
 
-    _fetch_json(USERDATA_URL, done)
+    def on_token(data):
+        token = data.get("data", {}).get("webapi_token") if isinstance(data, dict) else None
+        if token and auth.token_steamid(token) not in ("", steamid):
+            callback(None, True)
+            return
+        _fetch_json(USERDATA_URL, done)
+
+    _fetch_json(TOKEN_URL, on_token)
 
 
 def owned_entries(appids, steam_root):
@@ -127,8 +138,8 @@ def fetch_family_entries(steamid, callback):
 
     def on_token(data):
         token = data.get("data", {}).get("webapi_token") if isinstance(data, dict) else None
-        if not token:
-            callback(None)  # Not signed in to the Steam store here.
+        if not token or auth.token_steamid(token) not in ("", steamid):
+            callback(None)  # Not signed in to the Steam store here, or as another account.
             return
         auth.run_async(lambda: lookup(token), lambda entries, error: callback(None if error else entries))
 
