@@ -45,7 +45,10 @@ def bypass():
     command = _easyeffects()
     if command is None or not _running():
         return
-    subprocess.run([*command, "--quit"], capture_output=True, timeout=15)
+    try:
+        subprocess.run([*command, "--quit"], capture_output=True, timeout=15)
+    except (OSError, subprocess.SubprocessError):
+        pass  # It may still be quitting; restore() starts it again either way.
     STOPPED_PATH.parent.mkdir(parents=True, exist_ok=True)
     STOPPED_PATH.touch()
 
