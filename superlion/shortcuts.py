@@ -106,10 +106,21 @@ def _xdg_folder(name):
     return Path(folders[name]) if name in folders else None
 
 
+# The sandbox's own system folders; filesystem=host does not reach the host's copies.
+SANDBOX_FOLDERS = tuple(Path(p) for p in ("/usr", "/bin", "/sbin", "/lib", "/lib32", "/lib64", "/etc", "/app", "/proc", "/dev", "/sys"))
+
+
+def in_sandbox_folders(path):
+    path = Path(path).resolve()
+    return any(path.is_relative_to(folder) for folder in SANDBOX_FOLDERS)
+
+
 def steam_can_read(config, path):
     """False when Steam is a Flatpak that cannot see this file; True when it can or is not sandboxed."""
     if config.steam_kind != "flatpak":
         return True
+    if in_sandbox_folders(path):
+        return False
     folders = _flatpak_filesystems()
     if folders is None:
         return True  # Cannot tell; Steam will say if it cannot start the game.

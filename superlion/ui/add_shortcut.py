@@ -59,7 +59,10 @@ class AddShortcutDialog(Adw.Dialog):
             tool.set_selected(self.windows_tool)
         group.add(tool)
         if not shortcuts.steam_can_read(config, path):
-            group.add(self._build_access_row(os.path.dirname(path)))
+            if shortcuts.in_sandbox_folders(path):
+                group.add(self._build_system_row())
+            else:
+                group.add(self._build_access_row(os.path.dirname(path)))
         self.items.append((path, name, tool))
         return group
 
@@ -75,6 +78,14 @@ class AddShortcutDialog(Adw.Dialog):
             if name and name in names:
                 return names.index(name)
         return next((i for i, n in enumerate(names) if "proton" in n.lower()), 0)
+
+    def _build_system_row(self):
+        row = Adw.ActionRow(
+            title="Steam Cannot Start This Program",
+            subtitle="Flatpak Steam can only start programs in your own folders, not ones installed with the system.",
+        )
+        row.add_prefix(Gtk.Image(icon_name="dialog-warning-symbolic"))
+        return row
 
     def _build_access_row(self, folder):
         row = Adw.ActionRow(
