@@ -2,6 +2,7 @@
 
 import copy
 from pathlib import Path
+from types import SimpleNamespace
 
 from gi.repository import Adw, Gio, GLib, GObject, Gtk
 
@@ -161,6 +162,13 @@ def where(root):
     return "Data in a folder of your choosing"
 
 
+def install_options(installs):
+    return [
+        (f"{'Flatpak' if i.kind == 'flatpak' else 'Installed Package'}: {short_path(i.root)}", str(i.root))
+        for i in installs
+    ]
+
+
 def install_choices(add_group, state):
     # Returns the (folder, command) Choices.
     summary = Adw.PreferencesGroup(title="Steam Installation")
@@ -169,6 +177,8 @@ def install_choices(add_group, state):
     found.add_prefix(Gtk.Image(icon_name="applications-games-symbolic"))
     change = Gtk.Button(label="Change…", valign=Gtk.Align.CENTER)
     found.add_suffix(change)
+    open_steam = Gtk.Button(label="Open Steam", valign=Gtk.Align.CENTER, visible=False)
+    found.add_suffix(open_steam)
     summary.add(found)
 
     group = Adw.PreferencesGroup(
@@ -178,10 +188,7 @@ def install_choices(add_group, state):
     folder = Choice(
         group,
         "Folder",
-        [
-            (f"{'Flatpak' if i.kind == 'flatpak' else 'Installed Package'}: {short_path(i.root)}", str(i.root))
-            for i in steam_paths.find_installs()
-        ],
+        install_options(steam_paths.find_installs()),
         "folder",
         lambda v: None if steam_paths.is_steam_root(v) else "This folder does not contain Steam's data.",
         selected=state.steam_root,
@@ -207,13 +214,44 @@ def install_choices(add_group, state):
         change.set_visible(False)
 
     def show_summary(*_):
-        if folder.error or command.error:
+        # Steam creates its data folder the first time it runs.
+        never_run = not folder.options and not command.error
+        open_steam.set_visible(never_run)
+        if never_run:
+            found.set_title("Steam Has Not Been Set Up")
+            found.set_subtitle("Open Steam and sign in once, and its folder is found here.")
+            show_choices()
+            change.set_visible(False)
+        elif folder.error or command.error:
             found.set_title("Steam Not Found")
             found.set_subtitle("Choose where Steam is installed below.")
             show_choices()
         else:
             found.set_title(f"Steam Found: {steam_paths.package_type(command.value)}")
             found.set_subtitle(where(folder.value))
+
+    timer = 0
+
+    def look():
+        installs = steam_paths.find_installs()
+        if not installs:
+            return GLib.SOURCE_CONTINUE
+        nonlocal timer
+        timer = 0
+        folder.set_options(install_options(installs))
+        return GLib.SOURCE_REMOVE
+
+    def watch(on):
+        nonlocal timer
+        if timer:
+            GLib.source_remove(timer)
+            timer = 0
+        if on and not folder.options:
+            timer = GLib.timeout_add_seconds(2, look)
+
+    open_steam.connect("clicked", lambda *_: steam_control.show(SimpleNamespace(steam_command=command.value)))
+    summary.connect("map", lambda *_: watch(True))
+    summary.connect("unmap", lambda *_: watch(False))
 
     def on_folder_changed(_choice):
         if not folder.error:
@@ -601,8 +639,10 @@ class SetupWizard(Adw.Dialog):
             "applications-games-symbolic",
             "Welcome to Superlion",
             "Superlion shows your Steam library using Steam's own files on this computer. "
-            "Your Steam installation, account and libraries have been found "
-            "automatically. The next pages let you check or change them.",
+            + ("Your Steam installation, account and libraries have been found "
+               "automatically. The next pages let you check or change them."
+               if steam_paths.find_installs() else
+               "The next pages help you find your Steam installation, account and libraries."),
             icon_size=128,
         )
         page.prefs.add(self._status_group(status))
@@ -666,7 +706,7 @@ class SetupWizard(Adw.Dialog):
 
     def _sign_in_page(self):
         page = WizardPage("Steam Account")
-        setup = SteamKeySetup(self.window)
+        setup = SteamKeySetup(self.window, self.state)
         setup.set_margin_top(12)
         setup.set_margin_bottom(24)
         clamp = Adw.Clamp(child=setup, maximum_size=520, margin_start=12, margin_end=12)

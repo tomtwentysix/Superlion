@@ -64,7 +64,8 @@ class KeyCaptureDialog(Adw.Dialog):
         toolbar.add_top_bar(header)
         toolbar.add_top_bar(banner_box)
         self.set_child(toolbar)
-        self.webview.load_uri(auth.KEY_PAGE)
+        # The key is found by its "Key:" label, so the page is asked for in English.
+        self.webview.load_uri(auth.KEY_PAGE + "?l=english")
 
     def _on_uri(self, view, _pspec):
         self.title.set_subtitle(view.get_uri() or "")
@@ -96,9 +97,11 @@ class SteamKeySetup(Gtk.Box):
 
     __gsignals__ = {"saved": (GObject.SignalFlags.RUN_FIRST, None, ())}
 
-    def __init__(self, window):
+    def __init__(self, window, config=None):
         super().__init__(orientation=Gtk.Orientation.VERTICAL, spacing=18)
         self.window = window
+        # The wizard passes its unsaved settings, since window.config is None until setup ends.
+        self.config = config
 
         intro = Gtk.Label(
             label=(
@@ -186,7 +189,7 @@ class SteamKeySetup(Gtk.Box):
         if len(key) != 32:
             self._set_status("A Steam Web API key is 32 letters and numbers. Check it was copied in full.", error=True)
             return
-        config = self.window.config
+        config = self.config or self.window.config
         if config is None:
             self._set_status("Finish choosing your Steam account first.", error=True)
             return
@@ -222,7 +225,7 @@ class SteamKeySetup(Gtk.Box):
         from .store_owned import fetch_owned_appids, owned_entries
 
         def done(appids):
-            entries = owned_entries(appids, self.window.config.root) if appids else []
+            entries = owned_entries(appids, (self.config or self.window.config).root) if appids else []
             if entries:
                 self._set_status(
                     f"Connected to {name}. Your game details stay private; {len(entries)} owned "

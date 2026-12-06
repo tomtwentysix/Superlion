@@ -133,7 +133,18 @@ def save(config):
 def detect():
     """Best-guess configuration from what is installed, used to prefill the wizard."""
     config = Config()
-    installs = steam_paths.find_installs()
+    commands = steam_paths.command_candidates()
+
+    def last_used(install):
+        # A native folder left behind after moving to the Flatpak, or the reverse, is
+        # skipped by preferring a Steam that can be started and was signed in to last.
+        try:
+            signed_in = (install.root / "config" / "loginusers.vdf").stat().st_mtime
+        except OSError:
+            signed_in = 0
+        return install.command in commands, signed_in
+
+    installs = sorted(steam_paths.find_installs(), key=last_used, reverse=True)
     if installs:
         config.steam_root = str(installs[0].root)
         config.steam_command = installs[0].command
