@@ -1,6 +1,7 @@
 """Starting, stopping and sending links to the Steam client."""
 
 import os
+import platform
 import shlex
 import shutil
 import signal
@@ -17,12 +18,33 @@ SHUTDOWN_TIMEOUT = 60  # seconds
 POLL_INTERVAL = 500  # milliseconds
 
 
+def _cmdline(pid):
+    try:
+        return Path(f"/proc/{pid}/cmdline").read_bytes().decode(errors="replace").split("\0")
+    except OSError:
+        return []
+
+
 def _is_steam_process(pid):
     try:
         exe = os.readlink(f"/proc/{pid}/exe")
     except OSError:
         return False
-    return os.path.basename(exe) == "steam"
+    if os.path.basename(exe) == "steam":
+        return True
+    # On aarch64, FEX runs Steam, so the program is the emulator and Steam is its argument.
+    return any(os.path.basename(arg) == "steam" for arg in _cmdline(pid)[:2])
+
+
+def _muvm_steam_running():
+    # Under muvm, Steam runs in a virtual machine, and its pid file names a process there.
+    if platform.machine() != "aarch64":
+        return False
+    for entry in Path("/proc").iterdir():
+        args = _cmdline(entry.name) if entry.name.isdigit() else []
+        if args and os.path.basename(args[0]) == "muvm" and any(os.path.basename(a) == "steam" for a in args[1:]):
+            return True
+    return False
 
 
 def _flatpak_running():
@@ -40,14 +62,14 @@ def is_running(config):
     # Flatpak Steam's pid file holds a PID from inside its sandbox, so flatpak is asked instead.
     if config.steam_kind == "flatpak":
         return _flatpak_running()
-    for pid_file in (Path.home() / ".steam" / "steam.pid", config.root / "steam.pid"):
+    for pid_file in (Path.home() / ".steam" / "steam.pid", steam_paths.home_for_root(config.root) / ".steam" / "steam.pid"):
         try:
             pid = int(pid_file.read_text().strip())
         except (OSError, ValueError):
             continue
         if _is_steam_process(pid):
             return True
-    return False
+    return _muvm_steam_running()
 
 
 def _spawn(config, *args):

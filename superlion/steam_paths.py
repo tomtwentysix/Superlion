@@ -63,6 +63,8 @@ def find_installs():
         (home / ".steam/root", "native"),
         (home / f".var/app/{FLATPAK_ID}/.local/share/Steam", "flatpak"),
         (home / f".var/app/{FLATPAK_ID}/data/Steam", "flatpak"),
+        # The Snap keeps Steam under its own home folder and puts "steam" on the PATH.
+        (home / "snap/steam/common/.local/share/Steam", "native"),
     ]
     seen, found = set(), []
     for path, kind in candidates:
@@ -74,6 +76,13 @@ def find_installs():
         seen.add(real)
         found.append(SteamInstall(real, kind))
     return found
+
+
+def home_for_root(root):
+    """The home folder Steam ran with: the Snap's own for a Snap install, otherwise the user's."""
+    root = Path(root)
+    snap = Path.home() / "snap" / "steam" / "common"
+    return snap if root.is_relative_to(snap) else Path.home()
 
 
 def kind_for_root(root):
