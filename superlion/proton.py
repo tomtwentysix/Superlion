@@ -213,6 +213,9 @@ def install(config, source, release, variant, progress, cancelled, replace=None)
     base = tools_dir(config)
     base.mkdir(parents=True, exist_ok=True)
     algorithm, expected = _expected_checksum(release, archive)
+    # An install cut short by quitting leaves its work folder behind; only one runs at a time.
+    for leftover in base.glob(".superlion-*"):
+        shutil.rmtree(leftover, ignore_errors=True)
     with tempfile.TemporaryDirectory(dir=base, prefix=".superlion-") as work:
         work = Path(work)
         download = work / archive["name"]
@@ -250,14 +253,19 @@ def install(config, source, release, variant, progress, cancelled, replace=None)
             new.rename(target)
             return target
         shutil.copy2(replace.path / "compatibilitytool.vdf", new / "compatibilitytool.vdf")
-        old = work / "old"
-        replace.path.rename(old)
-        new.rename(replace.path)
+        # A linked build is updated where it lives, which may be another drive.
+        target = replace.path.resolve()
+        shutil.move(target, work / "old")
+        shutil.move(new, target)
         return replace.path
 
 
 def remove(build):
-    shutil.rmtree(build.path)
+    # A linked build only loses its link; the folder it points to is the user's own.
+    if build.path.is_symlink():
+        build.path.unlink()
+    else:
+        shutil.rmtree(build.path)
 
 
 def games_using(config, build):
