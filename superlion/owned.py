@@ -118,13 +118,16 @@ def ensure_art(game, kind, source_appid=None):
     def finish(path):
         if path:
             game.set_property(kind, path)
+        elif path is None:
+            with _lock:
+                _fetching.discard(key)  # Tried again when the game is next shown.
         return GLib.SOURCE_REMOVE
 
     threading.Thread(target=worker, daemon=True).start()
 
 
 def download_steam_art(appid, kind):
-    """A Steam game's original artwork of one kind, cached locally; "" if Steam has none. Blocking."""
+    """A Steam game's original artwork of one kind, cached locally; "" if Steam has none, None if it could not be fetched. Blocking."""
     filename = REMOTE_ART[kind]
     target = _art_dir() / f"{appid}_{filename}"
     if target.is_file():
@@ -136,7 +139,7 @@ def download_steam_art(appid, kind):
             target.write_bytes(response.content)
             return str(target)
     except (requests.RequestException, OSError):
-        pass
+        return None
     return ""
 
 
