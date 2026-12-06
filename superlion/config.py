@@ -51,8 +51,10 @@ class Config:
     # Sunshine streams: the connector games are shown on ("" for the primary monitor),
     # its resolution ("" to match the client, or such as "1920x1080"), whether games
     # play "direct" to Sunshine or through "easyeffects", and whether the dock and
-    # notification banners are hidden.
+    # notification banners are hidden. stream_display_off turns the stream display
+    # off between streams, as a dummy plug comes back on by itself.
     stream_display: str = ""
+    stream_display_off: bool = True
     stream_resolution: str = ""
     stream_audio: str = "direct"
     stream_quiet: bool = True

@@ -314,7 +314,7 @@ class SuperlionWindow(Adw.ApplicationWindow):
         self._update_sign_in_state()
         if config and sunshine.kind():
             sunshine.set_output(config.stream_display)
-            if config.stream_display:
+            if config.stream_display and config.stream_display_off:
                 try:
                     display.turn_off(config.stream_display)
                 except GLib.Error:

@@ -36,7 +36,8 @@ if sys.argv[1:] == ["--sunshine-restore"]:
     from . import audio, config, desktop, display
 
     try:
-        display.restore((config.load() or config.Config()).stream_display)
+        settings = config.load() or config.Config()
+        display.restore(settings.stream_display if settings.stream_display_off else "")
     except GLib.Error:
         pass
     desktop.restore()

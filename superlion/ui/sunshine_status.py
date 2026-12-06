@@ -140,6 +140,14 @@ class StreamOptions(Adw.PreferencesGroup):
         stream_display = _combo("Stream Display", subtitle, displays, state.stream_display, self._on_display)
         stream_display.set_sensitive(gnome)
         self.add(stream_display)
+        self.turn_off = Adw.SwitchRow(
+            title="Turn Off Between Streams",
+            subtitle="For a dummy plug, which turns itself back on. Leave off for a monitor you use.",
+            active=state.stream_display_off,
+        )
+        self.turn_off.connect("notify::active", lambda row, _p: setattr(state, "stream_display_off", row.get_active()))
+        self.turn_off.set_sensitive(gnome)
+        self.add(self.turn_off)
         self.capabilities = Adw.ActionRow(title="Dummy Plug Can Show", subtitle_selectable=True)
         self.add(self.capabilities)
         self.act_as = Adw.ComboRow(
@@ -180,7 +188,7 @@ class StreamOptions(Adw.PreferencesGroup):
 
     def _show_dummy(self):
         connector = self.state.stream_display
-        for row in (self.capabilities, self.act_as):
+        for row in (self.turn_off, self.capabilities, self.act_as):
             row.set_visible(bool(connector))
         if not connector:
             return
@@ -219,7 +227,8 @@ class StreamOptions(Adw.PreferencesGroup):
             # The desktop takes a moment to read the new display information, and
             # turns the plug on as if it were a new monitor.
             def reread():
-                display.turn_off(self.state.stream_display)
+                if self.state.stream_display_off:
+                    display.turn_off(self.state.stream_display)
                 self._show_dummy()
                 return GLib.SOURCE_REMOVE
 
