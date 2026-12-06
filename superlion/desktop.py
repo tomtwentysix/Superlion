@@ -4,7 +4,7 @@ import json
 import subprocess
 from pathlib import Path
 
-from gi.repository import GLib
+from gi.repository import Gio, GLib
 
 DOCKS = ("dash-to-dock@micxgx.gmail.com", "ubuntu-dock@ubuntu.com", "dash2dock-lite@icedman.github.com")
 # What quiet() changed, as {"banners": bool, "docks": [uuid, ...]}, so restore() undoes only that.
@@ -15,8 +15,21 @@ def _run(*args):
     return subprocess.run(args, capture_output=True, text=True, timeout=10)
 
 
+def available():
+    """Whether GNOME Shell is running, the only desktop whose dock and banners this can hide."""
+    try:
+        bus = Gio.bus_get_sync(Gio.BusType.SESSION)
+        reply = bus.call_sync(
+            "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "NameHasOwner",
+            GLib.Variant("(s)", ("org.gnome.Shell",)), None, Gio.DBusCallFlags.NONE, -1, None,
+        )
+    except GLib.Error:
+        return False
+    return reply.unpack()[0]
+
+
 def quiet():
-    if SAVED_PATH.exists():
+    if SAVED_PATH.exists() or not available():
         return
     try:
         enabled = _run("gnome-extensions", "list", "--enabled").stdout.split()

@@ -2,7 +2,7 @@
 
 from gi.repository import Adw, GLib, Gtk
 
-from .. import audio, display, edid, sunshine
+from .. import audio, desktop, display, edid, sunshine
 from .status_header import StatusHeader
 
 COPR_URL = "https://copr.fedorainfracloud.org/coprs/lizardbyte/stable/"
@@ -125,17 +125,21 @@ class StreamOptions(Adw.PreferencesGroup):
         self.toast = toast
         try:
             others = display.monitors()
+            gnome = True
         except GLib.Error:
-            others = {}
+            others, gnome = {}, False
         displays = [(c, display_label(c)) for c in ["", *others]]
         if state.stream_display and state.stream_display not in others:
             displays.append((state.stream_display, display_label(state.stream_display)))
-        self.add(_combo(
-            "Stream Display",
-            "A dummy plug gives streams a display of their own" if others
-            else "Connect a dummy plug to give streams a display of their own",
-            displays, state.stream_display, self._on_display,
-        ))
+        if not gnome:
+            subtitle = "Streams use the main monitor as it is, because choosing a display needs GNOME"
+        elif others:
+            subtitle = "A dummy plug gives streams a display of their own"
+        else:
+            subtitle = "Connect a dummy plug to give streams a display of their own"
+        stream_display = _combo("Stream Display", subtitle, displays, state.stream_display, self._on_display)
+        stream_display.set_sensitive(gnome)
+        self.add(stream_display)
         self.capabilities = Adw.ActionRow(title="Dummy Plug Can Show", subtitle_selectable=True)
         self.add(self.capabilities)
         self.act_as = Adw.ComboRow(
@@ -149,10 +153,12 @@ class StreamOptions(Adw.PreferencesGroup):
         self.act_as.add_suffix(self.apply_button)
         self.act_as.connect("notify::selected", lambda *_: self._update_apply())
         self.add(self.act_as)
-        self.add(_combo(
+        resolution = _combo(
             "Resolution", "The resolution games run at while streaming",
             RESOLUTIONS, state.stream_resolution, lambda v: setattr(state, "stream_resolution", v),
-        ))
+        )
+        resolution.set_sensitive(gnome)
+        self.add(resolution)
         if audio.installed():
             self.add(_combo(
                 "Sound", "Surround leaves out EasyEffects, so games reach Moonlight unchanged",
@@ -164,6 +170,7 @@ class StreamOptions(Adw.PreferencesGroup):
             active=state.stream_quiet,
         )
         quiet.connect("notify::active", lambda row, _p: setattr(state, "stream_quiet", row.get_active()))
+        quiet.set_visible(desktop.available())
         self.add(quiet)
         self._show_dummy()
 
@@ -197,9 +204,14 @@ class StreamOptions(Adw.PreferencesGroup):
         button.set_sensitive(False)
         profile = self._selected_profile()
 
-        def done(error):
+        def done(error, restart):
             if error:
                 self.toast(f"The dummy plug was not changed: {error}")
+                self._update_apply()
+                return
+            if restart:
+                self.toast("Restart this PC to finish changing the dummy plug")
+                self._applied = profile
                 self._update_apply()
                 return
             self.toast("Dummy plug changed. It keeps this after restarting.")

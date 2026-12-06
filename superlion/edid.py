@@ -127,8 +127,8 @@ def override(name):
 def apply(name, profile, callback):
     """Give the connector a profile's EDID now and after reboots, or its own again for None.
 
-    Asks for the administrator password through pkexec. callback(error) gets
-    None on success or a message.
+    Asks for the administrator password through pkexec. callback(error, restart)
+    gets None on success or a message, and whether the change waits for a restart.
     """
     connector = kernel_connector(name)
     args = ["pkexec", "/bin/bash", str(HELPER)]
@@ -143,8 +143,8 @@ def apply(name, profile, callback):
     def run():
         result = subprocess.run(args, capture_output=True, text=True)
         # pkexec exits 126 when the password dialog is dismissed.
-        error = None if result.returncode == 0 else (
+        error = None if result.returncode in (0, 3) else (
             "Cancelled" if result.returncode == 126 else result.stderr.strip() or "The change could not be made")
-        GLib.idle_add(callback, error)
+        GLib.idle_add(callback, error, result.returncode == 3)
 
     threading.Thread(target=run, daemon=True).start()

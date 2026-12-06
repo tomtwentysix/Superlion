@@ -5,6 +5,8 @@
 # <connector> is the kernel's name, such as HDMI-A-1. Each override is kept as
 # /usr/lib/firmware/edid/superlion-<connector>.bin, and the drm.edid_firmware
 # boot option is rebuilt from those files, so it lists every override Superlion made.
+# Exits 3 when only the boot settings changed, such as under Secure Boot, where
+# the kernel refuses writes to debugfs, so the change needs a restart.
 set -euo pipefail
 
 FIRMWARE=/usr/lib/firmware/edid
@@ -31,6 +33,7 @@ reprobe() {
     echo detect > "$sysfs/status"
 }
 
+live=1
 case $action in
 enable)
     edid=${3:-}
@@ -40,18 +43,20 @@ enable)
         exit 2
     fi
     install -Dm644 "$edid" "$file"
-    dir=$(debugfs_dir)
-    if [[ -n $dir ]]; then
-        cat "$file" > "$dir/edid_override"
+    dir=$(debugfs_dir || true)
+    if [[ -n $dir ]] && cat "$file" 2>/dev/null > "$dir/edid_override"; then
         reprobe
+    else
+        live=0
     fi
     ;;
 disable)
     rm -f "$file"
-    dir=$(debugfs_dir)
-    if [[ -n $dir ]]; then
-        echo reset > "$dir/edid_override"
+    dir=$(debugfs_dir || true)
+    if [[ -n $dir ]] && echo reset 2>/dev/null > "$dir/edid_override"; then
         reprobe
+    else
+        live=0
     fi
     ;;
 *)
@@ -77,7 +82,10 @@ if (( ${#entries[@]} )); then
 else
     rm -f "$DRACUT_CONF"
 fi
-driver=$(basename "$(readlink -f "$sysfs/device/driver")")
-if [[ -n $driver ]] && lsinitrd 2>/dev/null | grep -q "/$driver.ko"; then
+# The connector's device link leads to the DRM card; the GPU's driver is on the card's device.
+driver=$(basename "$(readlink -f "$sysfs/device/device/driver")")
+modules=$(lsinitrd 2>/dev/null || true)
+if [[ -n $driver && $modules == *"/$driver.ko"* ]]; then
     dracut -f
 fi
+(( live )) || exit 3

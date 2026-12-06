@@ -4,6 +4,8 @@ from pathlib import Path
 
 # Run by Sunshine before and after a stream, which sets SUNSHINE_CLIENT_* for the client's request.
 if sys.argv[1:] == ["--sunshine-prepare"]:
+    from gi.repository import GLib
+
     from . import audio, config, desktop, display
 
     settings = config.load() or config.Config()
@@ -15,18 +17,28 @@ if sys.argv[1:] == ["--sunshine-prepare"]:
     width, height = env.get("SUNSHINE_CLIENT_WIDTH", 0), env.get("SUNSHINE_CLIENT_HEIGHT", 0)
     if settings.stream_resolution:
         width, height = settings.stream_resolution.split("x")
-    display.prepare(
-        int(width),
-        int(height),
-        int(env.get("SUNSHINE_CLIENT_FPS", 0)),
-        env.get("SUNSHINE_CLIENT_HDR") == "true",
-        settings.stream_display,
-    )
+    # A failed prep command stops Sunshine starting the game, so a desktop whose
+    # display settings Superlion cannot change streams it as it is.
+    try:
+        display.prepare(
+            int(width),
+            int(height),
+            int(env.get("SUNSHINE_CLIENT_FPS", 0)),
+            env.get("SUNSHINE_CLIENT_HDR") == "true",
+            settings.stream_display,
+        )
+    except GLib.Error:
+        pass
     sys.exit(0)
 if sys.argv[1:] == ["--sunshine-restore"]:
+    from gi.repository import GLib
+
     from . import audio, config, desktop, display
 
-    display.restore((config.load() or config.Config()).stream_display)
+    try:
+        display.restore((config.load() or config.Config()).stream_display)
+    except GLib.Error:
+        pass
     desktop.restore()
     audio.restore()
     sys.exit(0)
