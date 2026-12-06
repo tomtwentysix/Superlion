@@ -64,6 +64,7 @@ class SuperlionWindow(Adw.ApplicationWindow):
         self.installed = []
         self.owned_entries = []
         self._appinfo_loading = False
+        self._reload_serial = 0
         self.family_entries = []
 
         provider = Gtk.CssProvider()
@@ -346,7 +347,9 @@ class SuperlionWindow(Adw.ApplicationWindow):
         marker.touch()
 
     def update_setup_banner(self):
-        problems = self.config.problems() if self.config else []
+        self._show_problems(self.config.problems() if self.config else [])
+
+    def _show_problems(self, problems):
         self.setup_banner.set_title(problems[0] if problems else "")
         self.setup_banner.set_revealed(bool(problems))
 
@@ -354,15 +357,28 @@ class SuperlionWindow(Adw.ApplicationWindow):
         if self.config is None:
             self.library.set_games([])
             return
-        self.update_setup_banner()
         self._apply_pending_if_closed()
         self.library.refresh_sidebar()
-        self.installed = (
-            library.load_installed(self.config) + library.load_shortcuts(self.config)
-            if self.config.root.is_dir()
-            else []
-        )
-        self._load_owned()
+        config = self.config
+        self._reload_serial += 1
+        serial = self._reload_serial
+
+        # Read in the background: a network or sleeping drive can take minutes to answer.
+        def scan():
+            installed = library.load_installed(config) + library.load_shortcuts(config) if config.root.is_dir() else []
+            return config.problems(), installed
+
+        def done(result, error):
+            if serial != self._reload_serial or self.config is not config:
+                return  # A newer reload or another configuration took over.
+            if error:
+                self.toast(f"The library could not be read: {getattr(error, 'strerror', None) or error}")
+                return
+            problems, self.installed = result
+            self._show_problems(problems)
+            self._load_owned()
+
+        auth.run_async(scan, done)
 
     def _load_owned(self):
         if config_mod.SCREENSHOTS and not self.api_key:
