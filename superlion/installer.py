@@ -5,12 +5,13 @@ as Steam does when an install starts. Steam reads manifests when it starts, so
 the manifest is written while Steam is closed and Steam then downloads the game.
 """
 
+import errno
 import os
 import shutil
 from dataclasses import dataclass
 from pathlib import Path
 
-from . import appinfo, auth, downloads, vdf
+from . import appinfo, auth, downloads, steam_paths, vdf
 
 # UpdateRequired (2) and UpdateStarted (1024): Steam resumes the download on start.
 INSTALL_STATE = "1026"
@@ -23,8 +24,13 @@ class Library:
 
 
 def libraries(config):
+    """Libraries a game can be installed to: ones Steam lists, as it reads only their
+    manifests, and whose drive is there."""
+    listed = {str(path) for path, _count in steam_paths.find_libraries(config.steam_root)}
     result = []
     for folder in config.library_folders():
+        if str(folder) not in listed or not steam_paths.is_library_folder(folder):
+            continue
         try:
             free = shutil.disk_usage(Path(folder) / "steamapps").free
         except OSError:
@@ -53,8 +59,9 @@ def write_manifest(config, appid, library, name, installdir):
     """Write the manifest that makes Steam download the game. Steam must not be running."""
     if is_installed_anywhere(config, appid):
         return  # Steam already knows this game, so its own manifest is left alone.
+    if not steam_paths.is_library_folder(library):
+        raise FileNotFoundError(errno.ENOENT, "The library's drive is not connected", str(library))
     path = manifest_path(library, appid)
-    path.parent.mkdir(parents=True, exist_ok=True)
     state = {
         "AppState": {
             "appid": str(int(appid)),
