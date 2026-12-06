@@ -45,12 +45,17 @@ def _get_json(url, params, ttl):
     path = _cache_file(url, params)
     try:
         if time.time() - path.stat().st_mtime < ttl:
-            return json.loads(path.read_text())
+            data = json.loads(path.read_text())
+            if isinstance(data, dict):
+                return data
     except (OSError, ValueError):
         pass
     response = requests.get(url, params=params, timeout=TIMEOUT)
     response.raise_for_status()
     data = response.json()
+    # The store answers some failures with null or a list, which callers cannot use.
+    if not isinstance(data, dict):
+        raise requests.exceptions.InvalidJSONError(f"Unexpected store response from {url}", response=response)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data))
