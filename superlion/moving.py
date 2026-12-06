@@ -7,6 +7,8 @@ import shlex
 import shutil
 from pathlib import Path
 
+from gi.repository import Gio, GLib
+
 from . import library as library_mod
 from . import vdf
 
@@ -82,6 +84,16 @@ def same_drive(a, b):
     return device(a) == device(b)
 
 
+def _copy_stat(src, dst):
+    # exFAT and FAT refuse chmod to modes their mount options do not give, so the
+    # times are kept and the drive's own permissions are left as they are.
+    try:
+        shutil.copystat(src, dst)
+    except PermissionError:
+        st = os.stat(src)
+        os.utime(dst, ns=(st.st_atime_ns, st.st_mtime_ns))
+
+
 def _copy_file(src, dst, progress):
     with open(src, "rb") as fin, open(dst, "wb") as fout:
         while chunk := fin.read(CHUNK):
@@ -89,19 +101,25 @@ def _copy_file(src, dst, progress):
                 raise MoveError("Cancelled")
             fout.write(chunk)
             progress.done += len(chunk)
-    shutil.copystat(src, dst)
+    _copy_stat(src, dst)
 
 
 def _copy_tree(src, dst, progress):
     src, dst = Path(src), Path(dst)
     if src.is_symlink():
-        os.symlink(os.readlink(src), dst)
+        try:
+            os.symlink(os.readlink(src), dst)
+        except PermissionError as err:
+            raise MoveError(
+                "This drive cannot hold symbolic links, which Proton games need. "
+                "Use a drive formatted for Linux, such as ext4 or Btrfs."
+            ) from err
     elif src.is_dir():
         dst.mkdir()
         with os.scandir(src) as entries:
             for entry in entries:
                 _copy_tree(entry.path, dst / entry.name, progress)
-        shutil.copystat(src, dst)
+        _copy_stat(src, dst)
     elif src.is_file():
         _copy_file(src, dst, progress)
     else:
@@ -159,6 +177,29 @@ def _check_free(destinations):
             raise MoveError(f"{dst} already exists")
 
 
+def _trash_leftovers(target, appid, installdir, destinations):
+    # Uninstalling or moving a game away can leave its folder and caches behind.
+    # With no manifest in the target they belong to no installed game, so they are
+    # put in the Trash, unless another game installed there uses the same folder.
+    target_steamapps = Path(target) / "steamapps"
+    if os.path.lexists(target_steamapps / f"appmanifest_{appid}.acf"):
+        return
+    shared = target_steamapps / "common" / installdir if folder_sharers(target, appid, installdir) else None
+    for dst in destinations:
+        if dst == shared or not os.path.lexists(dst):
+            continue
+        try:
+            Gio.File.new_for_path(str(dst)).trash(None)
+        except GLib.Error as err:
+            raise MoveError(f"{dst} is left from an earlier install and could not be put in the Trash: {err.message}") from err
+
+
+def _check_removable(parts):
+    for part in parts:
+        if not os.access(part.parent, os.W_OK):
+            raise MoveError(f"{part.parent} cannot be changed, so the game could not be removed from it after copying")
+
+
 def _rename_all(parts, destinations):
     # Returns False if the paths are on different mounts (EXDEV) after undoing any renames.
     done, created = [], []
@@ -213,7 +254,9 @@ def move_steam_game(source, target, appid, installdir, progress):
     if others:
         raise MoveError(f"Its folder is shared with {', '.join(others)}, so it cannot be moved on its own")
     destinations = _destinations(source, target, parts)
+    _trash_leftovers(target, appid, installdir, destinations)
     _check_free(destinations)
+    _check_removable(parts)
     if same_drive(Path(source) / "steamapps", Path(target) / "steamapps"):
         if _rename_all(parts, destinations):
             return
@@ -319,17 +362,24 @@ def suggest_folder(entries, appid, blocked, home=None, is_mount=os.path.ismount,
     return folder, sorted(group - {appid})
 
 
-def _replace_prefix(text, old, new):
-    # Only whole path components, so /g/X leaves /g/X2 and /h/g/X alone.
+def _replace_prefix(text, old, new, shell=False):
+    # Only whole path components, so /g/X leaves /g/X2 and /h/g/X alone. With shell,
+    # text is a command line, and a new path outside quotes is quoted if it needs it.
     pattern = r"(?<![^\s\"'=:,])" + re.escape(str(old)) + r"(?=$|[/\s\"'\\:,;])"
-    return re.sub(pattern, lambda _m: str(new), text)
+
+    def replace(match):
+        before = text[:match.start()]
+        quoted = before.count('"') % 2 or before.count("'") % 2
+        return str(new) if quoted or not shell else shlex.quote(str(new))
+
+    return re.sub(pattern, replace, text)
 
 
 def rewrite_entry(entry, old, new):
     result = {}
     for key, value in entry.items():
         if key.lower() in ("exe", "startdir", "icon", "launchoptions") and isinstance(value, str):
-            value = _replace_prefix(value, old, new)
+            value = _replace_prefix(value, old, new, shell=key.lower() == "launchoptions")
         result[key] = value
     return result
 
