@@ -90,7 +90,9 @@ class Build:
     @property
     def rolling(self):
         """Whether the folder keeps one name across versions, as ProtonPlus's "Latest" builds do."""
-        return bool(self.tag) and self.tag not in self.path.name
+        # A versioned folder can hold a version file naming a different tag, such as
+        # GE-Proton9-20 holding GE-Proton9-19-3-gec2fa8a9, so its name having a version decides.
+        return bool(self.tag) and self.tag not in self.path.name and not any(c.isdigit() for c in self.path.name)
 
 
 class Cancelled(Exception):
