@@ -1,5 +1,5 @@
 Name:           superlion
-Version:        0.11.3
+Version:        0.11.4
 Release:        1%{?dist}
 Summary:        Native Linux app for your Steam library
 License:        GPL-3.0-or-later
@@ -65,6 +65,18 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/uk.co.solarflareit.Su
 %{_datadir}/dnf5/repos.override.d/50-superlion.repo
 
 %changelog
+* Sun Dec 06 2026 Tom <tom@solarflareit.co.uk> - 0.11.4-1
+- Names and paths containing & or < show as written.
+- A waiting change that cannot be written no longer blocks the others.
+- A damaged shortcuts.vdf, an unplugged monitor during a stream, a slow EasyEffects and unexpected store replies no longer cause failures.
+- Games move to exFAT and FAT drives, past leftovers of earlier installs, and keep working launch options when the new path has spaces.
+- Steam starts in its own session, a missing Steam command is reported, and Steam is found running under FEX, muvm and the Snap.
+- Install To offers only libraries Steam lists and can reach.
+- Trailers say why they stopped, and pause while buffering.
+- Linked Proton builds can be removed and updated, and interrupted installs are cleaned up.
+- Programs added to Steam are made runnable, and Flatpak Steam explains when it cannot start a system program.
+- Smaller fixes for menus, artwork retries, store matches, GitHub limits, Vulkan layers, two GPUs and opening folders and links.
+
 * Sun Dec 06 2026 Tom <tom@solarflareit.co.uk> - 0.11.3-1
 - Streams keep working off GNOME, where display choices are greyed out, and under Secure Boot, where dummy plug changes apply after a restart.
 - First-run setup handles a Steam that has never been opened, prefers the Steam signed in to last, and opens the API key page in English.
