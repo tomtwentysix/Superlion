@@ -1,4 +1,5 @@
 import gc
+import locale
 from pathlib import Path
 
 import gi
@@ -36,6 +37,9 @@ class SuperlionApplication(Adw.Application):
 
     def do_startup(self):
         Adw.Application.do_startup(self)
+        # The interface is in English, and Steam's dates are parsed as English, so
+        # month names must not follow the system language GTK switched to.
+        locale.setlocale(locale.LC_TIME, "C")
         # Python collects garbage in whichever thread is allocating, and a WebKit view freed
         # off the main thread aborts the app, so collection only runs from the main loop.
         gc.disable()

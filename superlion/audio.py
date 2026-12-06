@@ -1,6 +1,6 @@
 """Taking EasyEffects out of the way while Sunshine streams, and listing audio outputs."""
 
-import json
+import os
 import shutil
 import subprocess
 from pathlib import Path
@@ -61,12 +61,22 @@ def restore():
 
 def outputs():
     """Audio outputs as [(sink name, description)], leaving out the ones Sunshine adds while streaming."""
+    # pactl's JSON output replaces any text with non-ASCII characters by "(null)",
+    # so the plain listing is read, with its labels in English.
     try:
-        result = subprocess.run(["pactl", "--format=json", "list", "sinks"], capture_output=True, text=True, timeout=5)
-        sinks = json.loads(result.stdout)
-    except (OSError, subprocess.SubprocessError, ValueError):
+        result = subprocess.run(
+            ["pactl", "list", "sinks"], capture_output=True, text=True, timeout=5,
+            env={**os.environ, "LC_ALL": "C.UTF-8"},
+        )
+    except (OSError, subprocess.SubprocessError):
         return []
-    return [
-        (sink["name"], sink.get("description") or sink["name"])
-        for sink in sinks if not sink["name"].startswith("sink-sunshine-")
-    ]
+    sinks, name = [], None
+    for line in result.stdout.splitlines():
+        key, _sep, value = line.strip().partition(": ")
+        if key == "Name":
+            name = value
+        elif key == "Description" and name:
+            if not name.startswith("sink-sunshine-"):
+                sinks.append((name, value or name))
+            name = None
+    return sinks
