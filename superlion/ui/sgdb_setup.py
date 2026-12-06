@@ -3,6 +3,7 @@
 from gi.repository import Adw, Gdk, GLib, GObject, Gtk
 
 from .. import auth, sgdb
+from .key_storage import offer_file
 
 LOGIN_PAGE = "https://www.steamgriddb.com/login"
 
@@ -128,7 +129,19 @@ class SgdbKeySetup(Gtk.Box):
                 sgdb.save_key(key)
             except GLib.Error as exc:
                 self._set_status(f"The key could not be saved to your keyring: {exc.message}", error=True)
+                offer_file(self, exc.message, lambda: save_in_file(key))
                 return
+            connected()
+
+        def save_in_file(key):
+            try:
+                sgdb.save_key(key, in_file=True)
+            except OSError as error:
+                self._set_status(f"The key could not be saved: {error.strerror}", error=True)
+                return
+            connected()
+
+        def connected():
             self._set_status("Connected to SteamGridDB.")
             self.emit("saved")
 

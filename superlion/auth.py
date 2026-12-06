@@ -1,4 +1,4 @@
-"""Steam Web API access with the user's own key, kept in GNOME Keyring.
+"""Steam Web API access with the user's own key, kept in the keyring.
 
 Only the documented GetOwnedGames and GetPlayerSummaries calls are used.
 """
@@ -13,6 +13,7 @@ gi.require_version("Secret", "1")
 from gi.repository import GLib, Secret  # noqa: E402
 
 from . import config as config_mod  # noqa: E402
+from . import keys  # noqa: E402
 
 API = "https://api.steampowered.com"
 KEY_PAGE = "https://steamcommunity.com/dev/apikey"
@@ -58,24 +59,15 @@ def steamid64(config):
 
 
 def load_key():
-    try:
-        return Secret.password_lookup_sync(KEY_SCHEMA, KEY_ATTRIBUTES, None) or ""
-    except GLib.Error:
-        return ""
+    return keys.load(KEY_SCHEMA, KEY_ATTRIBUTES)
 
 
-def save_key(key):
-    Secret.password_store_sync(
-        KEY_SCHEMA, KEY_ATTRIBUTES, Secret.COLLECTION_DEFAULT,
-        "Superlion Steam Web API key", key.strip(), None,
-    )
+def save_key(key, in_file=False):
+    keys.save(KEY_SCHEMA, KEY_ATTRIBUTES, "Superlion Steam Web API key", key.strip(), in_file)
 
 
 def clear_key():
-    try:
-        Secret.password_clear_sync(KEY_SCHEMA, KEY_ATTRIBUTES, None)
-    except GLib.Error:
-        pass
+    keys.clear(KEY_SCHEMA, KEY_ATTRIBUTES)
 
 
 def remove_legacy_sign_in():

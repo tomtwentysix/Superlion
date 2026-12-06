@@ -10,6 +10,7 @@ from urllib.parse import urlparse
 from gi.repository import Adw, Gdk, GLib, GObject, Gtk
 
 from .. import auth
+from .key_storage import offer_file
 from .webview import network_session
 
 DOMAIN_NAME = "Superlion"
@@ -209,7 +210,19 @@ class SteamKeySetup(Gtk.Box):
                 auth.save_key(key)
             except GLib.Error as exc:
                 self._set_status(f"The key could not be saved to your keyring: {exc.message}", error=True)
+                offer_file(self, exc.message, lambda: save_in_file(result))
                 return
+            connected(result)
+
+        def save_in_file(result):
+            try:
+                auth.save_key(key, in_file=True)
+            except OSError as error:
+                self._set_status(f"The key could not be saved: {error.strerror}", error=True)
+                return
+            connected(result)
+
+        def connected(result):
             name = result["name"] or "your account"
             if result["games"]:
                 self._set_status(f"Connected to {name}. {result['games']} owned games found.")
