@@ -107,6 +107,16 @@ class AddShortcutDialog(Adw.Dialog):
             item = {"shortcut": entry}
             if self.tools[tool.get_selected()].name:
                 item["compat_tool"] = self.tools[tool.get_selected()].name
+            elif not os.access(path, os.X_OK):
+                # Downloaded AppImages and unpacked programs often lack the execute bit,
+                # and Steam cannot start them without it.
+                try:
+                    mode = os.stat(path).st_mode
+                    os.chmod(path, mode | (mode & 0o444) >> 2)
+                except OSError as error:
+                    message = f"{os.path.basename(path)} cannot be made runnable: {error.strerror}"
+                    self.toasts.add_toast(Adw.Toast(use_markup=False, title=message))
+                    return
             changes[entry["appid"]] = item
         self.close()
         self.emit("add", changes)
