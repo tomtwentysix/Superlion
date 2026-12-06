@@ -29,6 +29,9 @@ _job = None
 
 
 def _reason(error):
+    status = getattr(getattr(error, "response", None), "status_code", None)
+    if status in (403, 429):
+        return "GitHub's limit of 60 requests an hour was reached. Try again later."
     if isinstance(error, requests.RequestException):
         return "GitHub could not be reached"
     if isinstance(error, OSError) and error.strerror:
