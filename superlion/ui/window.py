@@ -63,6 +63,7 @@ class SuperlionWindow(Adw.ApplicationWindow):
         self.account_country = ""
         self.installed = []
         self.owned_entries = []
+        self._appinfo_loading = False
         self.family_entries = []
 
         provider = Gtk.CssProvider()
@@ -311,8 +312,9 @@ class SuperlionWindow(Adw.ApplicationWindow):
         self.config = config
         pending.use_account(config)
         self._remove_legacy_sign_in()
-        self.api_key = auth.load_key() if config else ""
-        self._update_sign_in_state()
+        self.api_key = ""
+        if config is None:
+            self._update_sign_in_state()
         if config and sunshine.kind():
             sunshine.set_output(config.stream_display)
             if config.stream_display and config.stream_display_off:
@@ -321,6 +323,17 @@ class SuperlionWindow(Adw.ApplicationWindow):
                 except GLib.Error:
                     pass  # Not running under GNOME.
         self.reload()
+        if config:
+            # Looked up in the background: a locked keyring waits for its unlock prompt.
+            def loaded(key, _error):
+                if self.config is not config:
+                    return
+                self.api_key = key or ""
+                self._update_sign_in_state()
+                if self.api_key:
+                    self._load_owned()
+
+            auth.run_async(auth.load_key, loaded)
 
     def _remove_legacy_sign_in(self):
         """Delete what the QR sign-in of earlier versions left behind, once."""
@@ -349,6 +362,9 @@ class SuperlionWindow(Adw.ApplicationWindow):
             if self.config.root.is_dir()
             else []
         )
+        self._load_owned()
+
+    def _load_owned(self):
         if config_mod.SCREENSHOTS and not self.api_key:
             self.owned_entries, self.family_entries = owned.SAMPLE_GAMES, []
             self._show_games()
@@ -368,7 +384,7 @@ class SuperlionWindow(Adw.ApplicationWindow):
         games = self.installed + owned.to_games(self.config, entries, installed_ids)
         # Removals waiting for Steam to close are shown as if already written.
         games = [g for g in games if not (g.props.non_steam and pending.get(g.props.appid).get("remove"))]
-        library.apply_metadata(games, appinfo.load(self.config.root))
+        library.apply_metadata(games, self._appinfo())
         GLib.idle_add(lambda: (self.downloads_view.refresh(), GLib.SOURCE_REMOVE)[-1])  # Covers show download state.
         for game in games:
             # Names waiting for Steam to close are shown as if already written.
@@ -382,12 +398,34 @@ class SuperlionWindow(Adw.ApplicationWindow):
         self.library.set_games(games)
         self.store_view.sort_genres(games)
 
+    def _appinfo(self):
+        """Steam's app metadata if already loaded, otherwise {} while it loads in the background."""
+        known = appinfo.peek(self.config.root)
+        if known is not None:
+            return known
+        if not self._appinfo_loading:
+            self._appinfo_loading = True
+            root = self.config.root
+
+            def done(apps, _error):
+                self._appinfo_loading = False
+                if apps is None or self.config is None or self.config.root != root:
+                    return
+                games = list(self.library.store)
+                library.apply_metadata(games, apps)
+                self.library.changed()
+                self.store_view.sort_genres(games)
+                self.downloads_view.refresh()
+
+            auth.run_async(lambda: appinfo.load(root), done)
+        return {}
+
     def _match_shortcuts(self, shortcuts):
         # Nothing is written to Steam, and custom artwork always takes priority.
         if not shortcuts:
             return
         region = self.store_region
-        known = appinfo.load(self.config.root)
+        known = self._appinfo()
 
         def work():
             matches = steam_match.match_games(shortcuts, region)
@@ -427,7 +465,7 @@ class SuperlionWindow(Adw.ApplicationWindow):
             game.set_property(kind, art[kind])
         game.props.release_date, game.props.genres, game.props.vr = 0, [], 0
         region = self.store_region
-        known = appinfo.load(self.config.root)
+        known = self._appinfo()
 
         def done(info, _error):
             self.apply_store_match(game, steam_appid, {steam_appid: info} if info else None)
@@ -810,7 +848,7 @@ class SuperlionWindow(Adw.ApplicationWindow):
 
     def refresh_updates(self):
         if self.config:
-            library.apply_metadata(self.installed, appinfo.load(self.config.root))
+            library.apply_metadata(self.installed, self._appinfo())
 
     def edit_launch_options(self, game):
         appid = game.props.appid

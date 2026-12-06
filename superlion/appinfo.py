@@ -9,6 +9,7 @@ result is cached until Steam rewrites the files.
 import json
 import os
 import struct
+import threading
 from pathlib import Path
 
 from . import config as config_mod
@@ -236,15 +237,40 @@ def _sources(steam_root):
     return [single] if single.exists() else []
 
 
-def load(steam_root):
-    """App metadata keyed by app ID; {} when Steam's database cannot be read."""
+_memory = {"key": None, "apps": {}}
+_lock = threading.Lock()
+
+
+def _key(steam_root):
     sources = _sources(steam_root)
     try:
         stamp = [len(sources), max(source.stat().st_mtime for source in sources)] if sources else None
     except OSError:
         stamp = None
+    return sources, stamp
+
+
+def peek(steam_root):
+    """What load() would return when it is already in memory, without reading anything; otherwise None."""
+    sources, stamp = _key(steam_root)
     if stamp is None:
         return {}
+    return _memory["apps"] if _memory["key"] == (str(sources[0].parent), stamp) else None
+
+
+def load(steam_root):
+    """App metadata keyed by app ID; {} when Steam's database cannot be read. Can take seconds."""
+    with _lock:
+        sources, stamp = _key(steam_root)
+        if stamp is None:
+            return {}
+        key = (str(sources[0].parent), stamp)
+        if _memory["key"] != key:
+            _memory["apps"], _memory["key"] = _read(sources, stamp), key
+        return _memory["apps"]
+
+
+def _read(sources, stamp):
     cache = _cache_path()
     try:
         cached = json.loads(cache.read_text())
