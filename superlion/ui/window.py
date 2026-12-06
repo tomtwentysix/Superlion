@@ -862,7 +862,7 @@ class SuperlionWindow(Adw.ApplicationWindow):
                 self.toast(f"{manager.name} is no longer installed")
                 return
             try:
-                app.launch([], None)
+                app.launch([], self.get_display().get_app_launch_context())
                 self.toast(f"Opening {manager.name}")
             except GLib.Error as error:
                 self.toast(f"{manager.name} could not be opened: {error.message}")
