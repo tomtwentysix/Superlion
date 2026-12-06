@@ -15,12 +15,9 @@ from gi.repository import GdkPixbuf, GLib  # noqa: E402
 from . import config as config_mod  # noqa: E402
 from . import steam_control  # noqa: E402
 
-CONFIG_DIR = Path(GLib.get_user_config_dir()) / "sunshine"
-APPS_PATH = CONFIG_DIR / "apps.json"
-CONF_PATH = CONFIG_DIR / "sunshine.conf"
-LOG_PATH = CONFIG_DIR / "sunshine.log"
-SERVICE = "app-dev.lizardbyte.app.Sunshine.service"
 FLATPAK_ID = "dev.lizardbyte.app.Sunshine"
+# The RPM's unit, then the one the Flatpak's additional-install.sh sets up.
+SERVICES = ("app-dev.lizardbyte.app.Sunshine.service", "sunshine.service")
 COVERS_DIR = config_mod.data_dir() / "sunshine"
 # Moonlight shows box art at 2:3.
 COVER_SIZE = (600, 900)
@@ -37,12 +34,46 @@ def kind():
     return "flatpak"
 
 
+def _config_dir():
+    if kind() == "flatpak":
+        return Path.home() / ".var" / "app" / FLATPAK_ID / "config" / "sunshine"
+    return Path(GLib.get_user_config_dir()) / "sunshine"
+
+
+def _apps_path():
+    return _config_dir() / "apps.json"
+
+
+def _conf_path():
+    return _config_dir() / "sunshine.conf"
+
+
+def _systemctl(*args):
+    return subprocess.run(["systemctl", "--user", *args], capture_output=True, text=True, timeout=10)
+
+
+def _service():
+    """The systemd user unit Sunshine runs as, or None when it has none."""
+    for service in SERVICES:
+        try:
+            if _systemctl("show", "-p", "LoadState", "--value", service).stdout.strip() == "loaded":
+                return service
+        except (OSError, subprocess.SubprocessError):
+            return None
+    return None
+
+
 def is_running():
     try:
-        result = subprocess.run(["systemctl", "--user", "is-active", SERVICE], capture_output=True, timeout=5)
+        service = _service()
+        if service:
+            return _systemctl("is-active", service).returncode == 0
+        if kind() == "flatpak":
+            ps = subprocess.run(["flatpak", "ps", "--columns=application"], capture_output=True, text=True, timeout=5)
+            return FLATPAK_ID in ps.stdout.split()
     except (OSError, subprocess.SubprocessError):
-        return False
-    return result.returncode == 0
+        pass
+    return False
 
 
 def can_capture_hdr():
@@ -63,7 +94,7 @@ def can_capture_hdr():
 def is_streaming():
     """Whether a Moonlight client is connected, from the log of Sunshine's current run."""
     try:
-        lines = LOG_PATH.read_text(errors="replace").splitlines()
+        lines = (_config_dir() / "sunshine.log").read_text(errors="replace").splitlines()
     except OSError:
         return False
     for line in reversed(lines):
@@ -89,16 +120,17 @@ def problems():
 
 def _load():
     try:
-        return json.loads(APPS_PATH.read_text())
+        return json.loads(_apps_path().read_text())
     except (OSError, ValueError):
         return {"env": {}, "apps": []}
 
 
 def _save(data):
-    APPS_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = APPS_PATH.with_suffix(".tmp")
+    path = _apps_path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(data, indent=4))
-    os.replace(tmp, APPS_PATH)
+    os.replace(tmp, path)
 
 
 def _index(apps, game):
@@ -135,13 +167,15 @@ def _cover(game):
 
 
 def _entry(config, game):
-    superlion = _superlion_command()
+    # The Flatpak runs its commands in its sandbox, so they are handed to the host.
+    host = "flatpak-spawn --host " if kind() == "flatpak" else ""
+    superlion = host + _superlion_command()
     steam = shlex.split(config.steam_command) + steam_control.start_options(config) + [game.run_uri]
     return {
         "name": game.props.name,
         "image-path": _cover(game),
         # In its own scope, so a Steam started here survives Sunshine restarting.
-        "detached": [shlex.join(["systemd-run", "--user", "--scope", "--collect", "--quiet", "--", *steam])],
+        "detached": [host + shlex.join(["systemd-run", "--user", "--scope", "--collect", "--quiet", "--", *steam])],
         # Undone in reverse: the game is closed before the display is put back.
         "prep-cmd": [
             {"do": f"{superlion} --sunshine-prepare", "undo": f"{superlion} --sunshine-restore"},
@@ -182,9 +216,10 @@ def remove(game):
 
 def _reload():
     """Restart Sunshine so it reads apps.json again, unless that would end a stream."""
-    if not is_running() or is_streaming():
+    service = _service()
+    if not service or not is_running() or is_streaming():
         return False
-    subprocess.run(["systemctl", "--user", "restart", "--no-block", SERVICE], timeout=10)
+    _systemctl("restart", "--no-block", service)
     return True
 
 
@@ -194,7 +229,7 @@ def set_output(connector):
     sunshine.conf holds one "name = value" setting per line.
     """
     try:
-        lines = CONF_PATH.read_text().splitlines()
+        lines = _conf_path().read_text().splitlines()
     except OSError:
         lines = []
     kept = [line for line in lines if line.split("=", 1)[0].strip() != "output_name"]
@@ -202,11 +237,16 @@ def set_output(connector):
         kept.append(f"output_name = {connector}")
     if kept == lines:
         return False
-    CONF_PATH.parent.mkdir(parents=True, exist_ok=True)
-    CONF_PATH.write_text("".join(line + "\n" for line in kept))
+    _conf_path().parent.mkdir(parents=True, exist_ok=True)
+    _conf_path().write_text("".join(line + "\n" for line in kept))
     _reload()
     return True
 
 
 def start():
-    subprocess.run(["systemctl", "--user", "start", "--no-block", SERVICE], timeout=10)
+    service = _service()
+    if service:
+        _systemctl("start", "--no-block", service)
+    elif kind() == "flatpak":
+        subprocess.Popen(["flatpak", "run", FLATPAK_ID], start_new_session=True,
+                         stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL)

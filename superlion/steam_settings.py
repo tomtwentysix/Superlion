@@ -58,12 +58,27 @@ def read_compat_tool(config, appid):
     return entry.get("name", "") if isinstance(entry, dict) else ""
 
 
+def _compat_manifests(config):
+    base = config.root / "compatibilitytools.d"
+    manifests = sorted(base.glob("*/compatibilitytool.vdf")) + sorted(base.glob("*.vdf"))
+    if config.steam_kind == "flatpak":
+        # Flatpak extensions such as com.valvesoftware.Steam.CompatibilityTool.Proton-GE,
+        # each mounted as one tool folder.
+        for runtime in (Path.home() / ".local/share/flatpak/runtime", Path("/var/lib/flatpak/runtime")):
+            manifests += sorted(runtime.glob(
+                "com.valvesoftware.Steam.CompatibilityTool.*/*/*/active/files/compatibilitytool.vdf"))
+    else:
+        # Where distribution packages put them.
+        for shared in (Path("/usr/share/steam/compatibilitytools.d"), Path("/usr/local/share/steam/compatibilitytools.d")):
+            manifests += sorted(shared.glob("*/compatibilitytool.vdf"))
+    return manifests
+
+
 def list_compat_tools(config):
     tools = [CompatTool("", "Default (Steam Setting)")]
     seen = {""}
 
-    base = config.root / "compatibilitytools.d"
-    for manifest in sorted(base.glob("*/compatibilitytool.vdf")) + sorted(base.glob("*.vdf")):
+    for manifest in _compat_manifests(config):
         try:
             entries = vdf.get_path(vdf.load(manifest), "compatibilitytools", "compat_tools") or {}
         except OSError:
