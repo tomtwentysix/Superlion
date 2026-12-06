@@ -11,6 +11,8 @@ from . import library, store_api
 
 _MARKS = re.compile(r"[™®©]")
 _NOT_WORD = re.compile(r"[\W_]+")
+# A game not found in a region is looked for again after this long.
+MISS_SECONDS = 7 * 24 * 3600
 
 
 def _normal(name):
@@ -40,7 +42,8 @@ def find_steam_appids(names, region):
     """{name: Steam app ID or 0}. Blocking.
 
     Only exact name matches count, so a tool such as a mod manager is never given
-    an unrelated game's artwork. Misses are cached too.
+    an unrelated game's artwork. Misses are cached per region for a week, under
+    "miss:<region>:<name>" keys holding the time of the search.
     """
     cache = _load_cache()
     changed = False
@@ -48,15 +51,25 @@ def find_steam_appids(names, region):
     for name in names:
         term = library.artwork_search_term(name)
         key = _normal(term)
-        if key not in cache:
-            try:
-                items = store_api.search(term, region)
-            except Exception:  # Offline: try again next time rather than remembering a miss.
-                result[name] = 0
-                continue
-            cache[key] = next((item["id"] for item in items if _normal(item.get("name", "")) == key), 0)
-            changed = True
-        result[name] = cache[key]
+        miss = f"miss:{region}:{key}"
+        if cache.get(key):
+            result[name] = cache[key]
+            continue
+        result[name] = 0
+        if time.time() - cache.get(miss, 0) < MISS_SECONDS:
+            continue
+        try:
+            items = store_api.search(term, region)
+        except Exception:  # Offline: try again next time rather than remembering a miss.
+            continue
+        found = next((item["id"] for item in items if _normal(item.get("name", "")) == key), 0)
+        if found:
+            cache[key] = result[name] = found
+            cache.pop(miss, None)
+        else:
+            cache.pop(key, None)
+            cache[miss] = int(time.time())
+        changed = True
     if changed:
         _save_cache(cache)
     return result
