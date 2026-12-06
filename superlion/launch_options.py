@@ -8,6 +8,7 @@ import json
 import os
 import re
 import shutil
+import subprocess
 from collections import Counter
 from itertools import combinations
 from dataclasses import asdict, dataclass, field
@@ -826,6 +827,28 @@ LAYER_DIRS = [
 FLATPAK_RUNTIME_DIRS = [Path.home() / ".local/share/flatpak/runtime", Path("/var/lib/flatpak/runtime")]
 
 
+@cache
+def _steam_runtime():
+    """Flatpak Steam's runtime arch and branch, such as ("x86_64", "24.08"), or None."""
+    try:
+        result = subprocess.run(
+            ["flatpak", "info", "--show-runtime", "com.valvesoftware.Steam"],
+            capture_output=True, text=True, timeout=10,
+        )
+        _name, arch, branch = result.stdout.strip().split("/")
+    except (OSError, subprocess.SubprocessError, ValueError):
+        return None
+    return arch, branch
+
+
+def _extension_installed(extension):
+    # An extension only loads when its branch matches Steam's runtime.
+    runtime = _steam_runtime()
+    if runtime is None:
+        return any((d / extension).is_dir() for d in FLATPAK_RUNTIME_DIRS)
+    return any((d / extension / runtime[0] / runtime[1] / "active").exists() for d in FLATPAK_RUNTIME_DIRS)
+
+
 def missing_tool(kind, key, steam_kind="native"):
     """The name of the tool a setting needs that is not installed, or None."""
     if (kind, key) not in REQUIREMENTS:
@@ -835,7 +858,7 @@ def missing_tool(kind, key, steam_kind="native"):
         # No extension to look for: bundled with Steam, or cannot be told.
         if not extension:
             return None
-        return None if any((d / extension).is_dir() for d in FLATPAK_RUNTIME_DIRS) else name
+        return None if _extension_installed(extension) else name
     if any(shutil.which(c) for c in commands):
         return None
     if any(next(d.glob(pattern), None) for d in LAYER_DIRS for pattern in layers):
