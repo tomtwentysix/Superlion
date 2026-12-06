@@ -6,6 +6,8 @@ from gi.repository import Adw, GObject, Gtk
 
 from .. import shortcuts, steam_settings
 
+WINDOWS_TYPES = (".exe", ".bat", ".msi")
+
 
 class AddShortcutDialog(Adw.Dialog):
     """Names each file and picks its compatibility tool; emits "add" with {app ID: changes}."""
@@ -21,6 +23,7 @@ class AddShortcutDialog(Adw.Dialog):
         except OSError:
             self.tools = [steam_settings.CompatTool("", "Default (Steam Setting)")]
         self.items = []
+        self.windows_tool = self._windows_tool(config)
 
         self.toasts = Adw.ToastOverlay()
         page = Adw.PreferencesPage()
@@ -49,11 +52,26 @@ class AddShortcutDialog(Adw.Dialog):
             title="Compatibility Tool",
             model=Gtk.StringList.new([t.label for t in self.tools]),
         )
+        if path.lower().endswith(WINDOWS_TYPES):
+            tool.set_selected(self.windows_tool)
         group.add(tool)
         if not shortcuts.steam_can_read(config, path):
             group.add(self._build_access_row(os.path.dirname(path)))
         self.items.append((path, name, tool))
         return group
+
+    def _windows_tool(self, config):
+        """Index of the tool for Windows programs: Steam's default Proton, or the first Proton found."""
+        # Steam applies its default only to Steam's own games, so a shortcut needs it named.
+        names = [t.name for t in self.tools]
+        try:
+            default = steam_settings.read_compat_tool(config, 0)
+        except OSError:
+            default = ""
+        for name in (default, "proton_experimental"):
+            if name and name in names:
+                return names.index(name)
+        return next((i for i, n in enumerate(names) if "proton" in n.lower()), 0)
 
     def _build_access_row(self, folder):
         row = Adw.ActionRow(

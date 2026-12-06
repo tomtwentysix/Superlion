@@ -14,7 +14,7 @@ from . import config as config_mod
 from . import vdf
 
 # Runtime and compatibility tools that Steam installs like games.
-TOOL_PREFIXES = ("Proton", "Steam Linux Runtime", "Steamworks Common", "SteamVR Performance Test")
+TOOL_PREFIXES = ("Proton", "Steam Linux Runtime", "Legacy Steam Runtime", "Steamworks", "SteamVR Performance Test")
 
 ART_NAMES = {
     "cover": ("library_600x900.jpg", "library_capsule.jpg"),
