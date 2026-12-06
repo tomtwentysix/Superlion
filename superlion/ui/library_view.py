@@ -167,7 +167,7 @@ def game_menu(window, game, page=None):
             action("install", lambda: window.install_game(appid, game.props.name))
         manager = mod_managers.linked(appid)
         if manager is not None:
-            main.append(f"Launch {manager.name}", "game.mod-manager")
+            main.append(f"Launch {manager.name.replace('_', '__')}", "game.mod-manager")
             action("mod-manager", lambda: window.launch_mod_manager(manager))
         main.append("Show Details", "game.details")
         action("details", lambda: window.open_game(game))
@@ -182,7 +182,8 @@ def game_menu(window, game, page=None):
     submenu = Gio.Menu()
     choices = [c for c in collections if not game_collections.is_fixed(c)]
     for index, collection in enumerate(sorted(choices, key=lambda c: (c.source != "steam", c.name.casefold()))):
-        submenu.append(collection.name, f"game.collection-{index}")
+        # Menu labels treat _ as a mnemonic marker.
+        submenu.append(collection.name.replace("_", "__"), f"game.collection-{index}")
         toggle(f"collection-{index}", appid in collection.appids,
                lambda on, cid=collection.id: window.set_collection_member(cid, appid, on))
     new = Gio.Menu()
