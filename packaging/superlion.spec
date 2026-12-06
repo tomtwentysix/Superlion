@@ -1,5 +1,5 @@
 Name:           superlion
-Version:        0.11.2
+Version:        0.11.3
 Release:        1%{?dist}
 Summary:        Native Linux app for your Steam library
 License:        GPL-3.0-or-later
@@ -65,6 +65,15 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/uk.co.solarflareit.Su
 %{_datadir}/dnf5/repos.override.d/50-superlion.repo
 
 %changelog
+* Sun Dec 06 2026 Tom <tom@solarflareit.co.uk> - 0.11.3-1
+- Streams keep working off GNOME, where display choices are greyed out, and under Secure Boot, where dummy plug changes apply after a restart.
+- First-run setup handles a Steam that has never been opened, prefers the Steam signed in to last, and opens the API key page in English.
+- Store pages that fail to load offer Try Again, prices in yen, won, rupiah and dong are correct, and the store region falls back to the system language's country.
+- Dates stay English and audio output names with special characters show in full.
+- Windows programs added as shortcuts get Steam's default Proton, and Steam runtime tools no longer show as games.
+- Proton folders named with a version are never updated in place.
+- Flatpak Sunshine and compatibility tools installed outside Steam are supported.
+
 * Sat Dec 05 2026 Tom <tom@solarflareit.co.uk> - 0.11.2-1
 - A library Steam lists under two paths, such as a drive once reached through /run/media, is shown once and no longer raises the unavailable folder banner.
 
