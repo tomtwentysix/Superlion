@@ -2,6 +2,7 @@
 
 import os
 import shlex
+import shutil
 import signal
 import subprocess
 import time
@@ -50,7 +51,19 @@ def is_running(config):
 
 
 def _spawn(config, *args):
-    Gio.Subprocess.new(shlex.split(config.steam_command) + list(args), Gio.SubprocessFlags.NONE)
+    if not steam_paths.is_valid_command(config.steam_command):
+        raise GLib.Error.new_literal(
+            GLib.file_error_quark(), f"{config.steam_command or 'Steam'} was not found", GLib.FileError.NOENT,
+        )
+    # Steam gets its own session and scope, so it and its games outlive Superlion
+    # and are not counted as Superlion's memory by systemd-oomd.
+    command = [*shlex.split(config.steam_command), *args]
+    if shutil.which("systemd-run"):
+        command = ["systemd-run", "--user", "--scope", "--collect", "--quiet", "--", *command]
+    subprocess.Popen(
+        command, stdin=subprocess.DEVNULL, stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL,
+        start_new_session=True,
+    )
 
 
 # Links that do their work without Steam's window, such as starting a game.
@@ -77,13 +90,20 @@ def start_options(config):
 
 
 def start(config):
+    # A command that is missing is reported by config.problems().
     if not config_mod.SCREENSHOTS:
-        _spawn(config, *start_options(config))
+        try:
+            _spawn(config, *start_options(config))
+        except GLib.Error:
+            pass
 
 
 def show(config):
     """Start Steam, or bring its window forward if it is running."""
-    _spawn(config)
+    try:
+        _spawn(config)
+    except GLib.Error:
+        pass
 
 
 def start_if_needed(config):

@@ -95,6 +95,8 @@ class Config:
             issues.append("Sign in to Steam, then choose your account in Preferences.")
         elif not self.userdata.is_dir():
             issues.append("The selected Steam account has no data folder.")
+        if not steam_paths.is_valid_command(self.steam_command):
+            issues.append("The Steam command could not be found. Choose it again in Preferences.")
         for folder in self.library_folders():
             if not steam_paths.is_library_folder(folder):
                 issues.append(f"The library folder {folder} is not available.")
