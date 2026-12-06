@@ -80,22 +80,32 @@ def count():
 
 
 def apply_now(config):
-    """Write every queued change and clear the queue. Steam must not be running."""
+    """Write every queued change and clear the queue. Steam must not be running.
+
+    A change that fails is dropped rather than kept, so it cannot block the
+    changes queued after it; the first failure is raised once the rest are written.
+    """
     if config_mod.SCREENSHOTS:
         return 0
     queue = load()
-    if queue.pop(TOOLS_KEY, None):
-        _save(queue)
+    queue.pop(TOOLS_KEY, None)
     applied = len(queue)
+    failures = []
+
+    def attempt(write, *args, **kwargs):
+        try:
+            write(*args, **kwargs)
+        except Exception as error:
+            failures.append(error)
+
     sync = queue.pop(COLLECTIONS_KEY, None)
     if sync:
         # Queues saved before include_own existed meant a full sync.
-        game_collections.sync_to_steam(config, include_own=sync.get("include_own", True))
+        attempt(game_collections.sync_to_steam, config, include_own=sync.get("include_own", True))
         _save(queue)
-    # Installs are written first, each removed from the queue once its manifest exists.
     for appid in [a for a, changes in queue.items() if "install" in changes]:
         install = queue[appid].pop("install")
-        installer.write_manifest(config, appid, install["library"], install["name"], install["installdir"])
+        attempt(installer.write_manifest, config, appid, install["library"], install["name"], install["installdir"])
         if not queue[appid]:
             del queue[appid]
         _save(queue)
@@ -105,12 +115,13 @@ def apply_now(config):
         if update:
             updates[appid] = update
     if updates:
-        installer.update_manifests(config, updates)
+        attempt(installer.update_manifests, config, updates)
     queue = {a: c for a, c in queue.items() if c}
     if queue:
-        steam_settings.write_changes(config, queue)
-    if updates or queue:
-        _save({})
+        attempt(steam_settings.write_changes, config, queue)
+    _save({})
+    if failures:
+        raise failures[0]
     return applied
 
 

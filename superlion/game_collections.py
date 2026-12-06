@@ -255,7 +255,8 @@ def sync_to_steam(config, include_own=True):
         return
     store = _load_store()
     path, modified_path = _namespace_path(config), _modified_path(config)
-    entries = json.loads(path.read_text())
+    # Steam writes the file once an account has collections; until then it starts empty.
+    entries = json.loads(path.read_text()) if path.is_file() else []
     modified = json.loads(modified_path.read_text()) if modified_path.is_file() else []
     index = {key: i for i, (key, _entry) in enumerate(entries)}
     now = int(time.time())
@@ -315,6 +316,7 @@ def sync_to_steam(config, include_own=True):
     for source in (path, modified_path):
         if source.is_file():
             shutil.copy2(source, source.with_name(f"{source.name}.superlion-bak-{stamp}"))
+    path.parent.mkdir(parents=True, exist_ok=True)
     for target, data in ((path, entries), (modified_path, modified)):
         tmp = target.with_name(f".{target.name}.tmp")
         tmp.write_text(json.dumps(data, separators=(",", ":"), ensure_ascii=False))
