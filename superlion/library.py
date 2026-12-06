@@ -132,10 +132,10 @@ def load_installed(config):
             played = int(state.get("LastPlayed", "0") or 0) or last_played.get(appid, 0)
             games[appid] = Game(
                 appid=appid,
-                name=name,
+                name=_text(name),
                 installed=True,
                 size=int(state.get("SizeOnDisk", "0") or 0),
-                install_dir=str(steamapps / "common" / state.get("installdir", "")),
+                install_dir=_text(str(steamapps / "common" / state.get("installdir", ""))),
                 library=str(folder),
                 last_played=played,
                 build_id=_build_id(state),
@@ -200,6 +200,11 @@ def read_shortcuts(config):
     return result
 
 
+def _text(value):
+    # Steam files are read with surrogateescape, which GObject string properties refuse.
+    return value.encode("utf-8", "surrogateescape").decode("utf-8", "replace")
+
+
 def field(entry, name):
     """Shortcut keys vary in case between Steam versions (AppName, appname)."""
     return next((v for k, v in entry.items() if k.lower() == name.lower()), None)
@@ -227,10 +232,10 @@ def load_shortcuts(config):
         games.append(
             Game(
                 appid=appid,
-                name=name,
+                name=_text(name),
                 installed=True,
                 non_steam=True,
-                install_dir=_shortcut_folder(entry),
+                install_dir=_text(_shortcut_folder(entry)),
                 last_played=field(entry, "LastPlayTime") or 0,
                 **find_art(config.root, config.userdata, appid),
             )

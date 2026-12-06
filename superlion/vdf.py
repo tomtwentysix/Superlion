@@ -161,7 +161,10 @@ def loads_binary(data):
             else:
                 raise ValueError(f"Unknown binary KeyValues type {kind} at offset {pos - 1}")
 
-    return read_map()
+    try:
+        return read_map()
+    except (IndexError, struct.error):
+        raise ValueError("Binary KeyValues data ends early") from None
 
 
 def dumps_binary(node):
