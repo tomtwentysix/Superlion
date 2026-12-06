@@ -17,12 +17,26 @@ connector=${2:-}
 [[ $connector =~ ^[A-Za-z]+(-[A-Za-z])?-[0-9]+$ ]] || { echo "Not a connector name: $connector" >&2; exit 2; }
 file="$FIRMWARE/superlion-$connector.bin"
 
-sysfs=$(ls -d /sys/class/drm/card*-"$connector" 2>/dev/null | head -n1)
+# With two GPUs both can have a connector of this name; the one with a display is used.
+sysfs=
+for dir in /sys/class/drm/card*-"$connector"; do
+    if [[ $(cat "$dir/status" 2>/dev/null) == connected ]]; then
+        sysfs=$dir
+        break
+    fi
+    if [[ -z $sysfs && -e $dir ]]; then
+        sysfs=$dir
+    fi
+done
 [[ -n $sysfs ]] || { echo "No such connector: $connector" >&2; exit 2; }
 
+# debugfs names each GPU by its PCI address, or by its card number on older kernels.
 debugfs_dir() {
     mountpoint -q /sys/kernel/debug || mount -t debugfs debugfs /sys/kernel/debug
-    ls -d /sys/kernel/debug/dri/*/"$connector" 2>/dev/null | head -n1
+    local card=${sysfs##*/} pci
+    card=${card%%-*}
+    pci=$(basename "$(readlink -f "$sysfs/device/device")")
+    ls -d /sys/kernel/debug/dri/"$pci"/"$connector" /sys/kernel/debug/dri/"${card#card}"/"$connector" 2>/dev/null | head -n1
 }
 
 # Re-reading the EDID alone sends no hotplug event, so the desktop would not

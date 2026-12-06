@@ -106,12 +106,17 @@ def kernel_connector(name):
 
 def current(name):
     """The connector's EDID as the kernel has it, override included, or b""."""
-    for path in glob.glob(f"/sys/class/drm/card*-{kernel_connector(name)}/edid"):
+    found = b""
+    for folder in map(Path, glob.glob(f"/sys/class/drm/card*-{kernel_connector(name)}")):
         try:
-            return Path(path).read_bytes()
+            edid = (folder / "edid").read_bytes()
+            connected = (folder / "status").read_text().strip() == "connected"
         except OSError:
-            pass
-    return b""
+            continue
+        if connected:
+            return edid  # With two GPUs, the card the display is on.
+        found = found or edid
+    return found
 
 
 def override(name):
