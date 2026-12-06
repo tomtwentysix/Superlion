@@ -11,13 +11,28 @@ COLLECTIONS_KEY = 0
 # Queue key for "Steam must restart to see a changed compatibilitytools.d"; written nowhere.
 TOOLS_KEY = -1
 
-PENDING_PATH = config_mod.data_dir() / "pending.json"
+# The account whose changes are queued; set by use_account().
+_account = 0
+
+
+def _path():
+    return config_mod.data_dir() / "pending" / f"{_account}.json"
+
+
+def use_account(config):
+    """Queue changes for config's account. Each account keeps its own waiting changes."""
+    global _account
+    _account = config.account_id if config else 0
+    legacy = config_mod.data_dir() / "pending.json"  # One queue for all, before 0.11.5.
+    if _account and legacy.exists() and not _path().exists():
+        _path().parent.mkdir(parents=True, exist_ok=True)
+        legacy.replace(_path())
 
 
 def load():
     """Queued changes as {appid: {"launch_options"?, "compat_tool"?}}."""
     try:
-        raw = json.loads(PENDING_PATH.read_text())
+        raw = json.loads(_path().read_text())
     except (OSError, ValueError):
         return {}
     return {int(appid): changes for appid, changes in raw.items()}
@@ -25,12 +40,13 @@ def load():
 
 def _save(queue):
     if not queue:
-        PENDING_PATH.unlink(missing_ok=True)
+        _path().unlink(missing_ok=True)
         return
-    PENDING_PATH.parent.mkdir(parents=True, exist_ok=True)
-    tmp = PENDING_PATH.with_suffix(".tmp")
+    path = _path()
+    path.parent.mkdir(parents=True, exist_ok=True)
+    tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps({str(k): v for k, v in queue.items()}, indent=2))
-    os.replace(tmp, PENDING_PATH)
+    os.replace(tmp, path)
 
 
 def add(appid, changes):
@@ -87,6 +103,7 @@ def apply_now(config):
     """
     if config_mod.SCREENSHOTS:
         return 0
+    use_account(config)
     queue = load()
     queue.pop(TOOLS_KEY, None)
     applied = len(queue)
@@ -127,6 +144,7 @@ def apply_now(config):
 
 def apply_if_closed(config):
     """Apply the queue when Steam is closed. Returns the number of queued items applied."""
+    use_account(config)
     if not load() or steam_control.is_running(config):
         return 0
     return apply_now(config)

@@ -2,6 +2,7 @@
 
 import json
 import os
+import shutil
 import threading
 
 import requests
@@ -29,8 +30,9 @@ SAMPLE_GAMES = [
 ]
 
 
-def _cache_path(name="owned"):
-    return config_mod.cache_dir() / f"{name}.json"
+def _cache_path(steamid, name="owned"):
+    # Each account keeps its own list, such as owned/family-76561197960287930.json.
+    return config_mod.cache_dir() / "owned" / f"{name}-{steamid}.json"
 
 
 def _art_dir():
@@ -43,7 +45,7 @@ def fetch(key, steamid):
     Raises auth.AuthError when Valve does not accept the key.
     """
     games = auth.owned_games(key, steamid)
-    path = _cache_path()
+    path = _cache_path(steamid)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(games))
@@ -51,16 +53,17 @@ def fetch(key, steamid):
     return games
 
 
-def load_cached(name="owned"):
+def load_cached(steamid, name="owned"):
     try:
-        return json.loads(_cache_path(name).read_text())
+        return json.loads(_cache_path(steamid, name).read_text())
     except (OSError, ValueError):
         return []
 
 
 def clear_cache():
+    shutil.rmtree(config_mod.cache_dir() / "owned", ignore_errors=True)
     for name in ("owned", "family"):
-        _cache_path(name).unlink(missing_ok=True)
+        (config_mod.cache_dir() / f"{name}.json").unlink(missing_ok=True)  # Before 0.11.5.
 
 
 def to_games(config, owned, installed_ids):
@@ -143,9 +146,9 @@ def download_steam_art(appid, kind):
     return ""
 
 
-def save_cache(entries, name="owned"):
+def save_cache(entries, steamid, name="owned"):
     """Remember an owned-games list, such as one read from the store, for offline use."""
-    path = _cache_path(name)
+    path = _cache_path(steamid, name)
     path.parent.mkdir(parents=True, exist_ok=True)
     tmp = path.with_suffix(".tmp")
     tmp.write_text(json.dumps(entries))

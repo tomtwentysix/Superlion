@@ -309,6 +309,7 @@ class SuperlionWindow(Adw.ApplicationWindow):
 
     def set_config(self, config):
         self.config = config
+        pending.use_account(config)
         self._remove_legacy_sign_in()
         self.api_key = auth.load_key() if config else ""
         self._update_sign_in_state()
@@ -352,8 +353,9 @@ class SuperlionWindow(Adw.ApplicationWindow):
             self.owned_entries, self.family_entries = owned.SAMPLE_GAMES, []
             self._show_games()
             return
-        self.owned_entries = owned.load_cached() if self.api_key else []
-        self.family_entries = owned.load_cached("family") if self.api_key else []
+        steamid = auth.steamid64(self.config)
+        self.owned_entries = owned.load_cached(steamid) if self.api_key else []
+        self.family_entries = owned.load_cached(steamid, "family") if self.api_key else []
         self._show_games()
         if self.api_key:
             self._refresh_owned()
@@ -528,7 +530,7 @@ class SuperlionWindow(Adw.ApplicationWindow):
             if not appids:
                 return  # Not signed in to the Steam website here; installed games still show.
             entries = owned_entries(appids, self.config.root)
-            owned.save_cache(entries)
+            owned.save_cache(entries, auth.steamid64(self.config))
             self.owned_entries = entries
             self._show_games()
 
@@ -542,7 +544,7 @@ class SuperlionWindow(Adw.ApplicationWindow):
         def done(entries):
             if entries is None or key != self.api_key:
                 return  # Not signed in to the Steam website here, or disconnected.
-            owned.save_cache(entries, "family")
+            owned.save_cache(entries, auth.steamid64(self.config), "family")
             self.family_entries = entries
             self._show_games()
 
