@@ -1,5 +1,5 @@
 Name:           superlion
-Version:        0.11.5
+Version:        0.11.6
 Release:        1%{?dist}
 Summary:        Native Linux app for your Steam library
 License:        GPL-3.0-or-later
@@ -65,6 +65,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/uk.co.solarflareit.Su
 %{_datadir}/dnf5/repos.override.d/50-superlion.repo
 
 %changelog
+* Thu Dec 10 2026 Tom <tom@solarflareit.co.uk> - 0.11.6-1
+- Games can be added to the desktop's launcher from their context menu; the option is greyed out when the launcher already has them.
+- Launcher icons can be chosen from SteamGridDB or a file, and replace the default icon in existing launcher entries.
+
 * Sun Dec 06 2026 Tom <tom@solarflareit.co.uk> - 0.11.5-1
 - A Turn Off Between Streams switch lets a monitor in everyday use be the Stream Display.
 - API keys can be kept in a file, at the user's choice, when no keyring is available.
