@@ -2,7 +2,7 @@
 
 from gi.repository import Adw, Gio, GLib, Gtk, Pango
 
-from .. import downloads, game_collections, library, mod_managers, owned, sunshine
+from .. import downloads, game_collections, launcher, library, mod_managers, owned, sunshine
 from . import images, move_dialog
 
 COVER_W, COVER_H = 150, 225
@@ -142,6 +142,7 @@ def game_menu(window, game, page=None):
         act = Gio.SimpleAction.new(name, None)
         act.connect("activate", lambda *_: callback())
         actions.add_action(act)
+        return act
 
     def toggle(name, state, callback):
         act = Gio.SimpleAction.new_stateful(name, None, GLib.Variant("b", state))
@@ -205,6 +206,11 @@ def game_menu(window, game, page=None):
         listed = sunshine.has(game)
         settings.append("Remove From Sunshine" if listed else "Add to Sunshine", "game.sunshine")
         action("sunshine", lambda: window.set_in_sunshine(game, not listed))
+    settings.append("Add to Launcher", "game.launcher")
+    # Greyed out when any launcher entry already starts the game, Steam's own included.
+    action("launcher", lambda: window.add_to_launcher(game)).set_enabled(not launcher.has(game))
+    settings.append("Choose Icon…", "game.icon")
+    action("icon", lambda: window.open_artwork_picker(game, "icon"))
     settings.append("Choose Cover…", "game.cover")
     action("cover", lambda: window.open_artwork_picker(game, "cover"))
     if game.props.non_steam:

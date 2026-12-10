@@ -33,6 +33,7 @@ KINDS = {
     "header": ("grids", {"dimensions": "460x215,920x430"}),
     "hero": ("heroes", {}),
     "logo": ("logos", {}),
+    "icon": ("icons", {}),
 }
 STATIC_IMAGES = {"mimes": "image/png,image/jpeg", "types": "static"}
 
@@ -78,8 +79,8 @@ def images(kind, key, game_id=None, steam_appid=None, page=0):
     endpoint, extra = KINDS[kind]
     where = f"steam/{steam_appid}" if steam_appid else f"game/{game_id}"
     params = {**STATIC_IMAGES, **extra, "page": page}
-    if kind == "logo":
-        params["mimes"] = "image/png"  # Logos need a transparent background.
+    if kind in ("logo", "icon"):
+        params["mimes"] = "image/png"  # Logos and icons need a transparent background.
     return _get(f"/{endpoint}/{where}", key, params)
 
 

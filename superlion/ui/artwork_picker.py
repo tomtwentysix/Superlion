@@ -6,7 +6,7 @@ from .. import auth, library, sgdb
 from . import images
 from .sgdb_setup import SgdbKeySetup
 
-THUMBS = {"cover": (120, 180), "header": (230, 108), "hero": (320, 103), "logo": (240, 96)}
+THUMBS = {"cover": (120, 180), "header": (230, 108), "hero": (320, 103), "logo": (240, 96), "icon": (96, 96)}
 PAGE_SIZE = 50  # SteamGridDB returns up to 50 images per page.
 
 
@@ -17,7 +17,7 @@ def choose_file(parent, kind, callback):
         image_filter.add_mime_type(mime)
     filters = Gio.ListStore.new(Gtk.FileFilter)
     filters.append(image_filter)
-    dialog = Gtk.FileDialog(title=f"Choose {library.ART_LABELS[kind]}", filters=filters, default_filter=image_filter)
+    dialog = Gtk.FileDialog(title=f"Choose {library.PICKER_LABELS[kind]}", filters=filters, default_filter=image_filter)
 
     def done(dlg, result):
         try:
@@ -35,7 +35,7 @@ class ArtworkPicker(Adw.Dialog):
     __gsignals__ = {"chosen": (GObject.SignalFlags.RUN_FIRST, None, (str,))}
 
     def __init__(self, window, game, kind):
-        label = library.ART_LABELS[kind]
+        label = library.PICKER_LABELS[kind]
         super().__init__(title=f"Choose {label}", content_width=860, content_height=700)
         self.window = window
         self.game = game
@@ -184,7 +184,7 @@ class ArtworkPicker(Adw.Dialog):
             if not more and not items:
                 self._show_message(
                     "No Artwork Found",
-                    f"SteamGridDB has no {library.ART_LABELS[self.kind].lower()} for this game yet.",
+                    f"SteamGridDB has no {library.PICKER_LABELS[self.kind].lower()} for this game yet.",
                 )
                 return
             self.stack.set_visible_child_name("results")

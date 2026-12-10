@@ -3,8 +3,8 @@
 from gi.repository import Adw, Gio, GLib, GObject, Gtk
 
 from .. import (
-    appinfo, auth, game_collections, installer, library, mod_managers, owned, pending, steam_control, steam_match,
-    steam_settings, sunshine,
+    appinfo, auth, game_collections, installer, launcher, library, mod_managers, owned, pending, steam_control,
+    steam_match, steam_settings, sunshine,
 )
 from .. import config as config_mod
 from .. import display
@@ -890,12 +890,37 @@ class SuperlionWindow(Adw.ApplicationWindow):
         else:
             self.toast(f"{name} removed. Restart Sunshine after this stream to remove it from Moonlight.")
 
+    def add_to_launcher(self, game):
+        name = game.props.name
+
+        def done(_path, error):
+            if error:
+                self.toast(f"{name} could not be added to the launcher: {getattr(error, 'strerror', None) or error}")
+            else:
+                self.toast(f"{name} added to the launcher")
+
+        auth.run_async(lambda: launcher.add(self.config, game), done)
+
     def open_artwork_picker(self, game, kind):
         from .artwork_picker import ArtworkPicker
 
         picker = ArtworkPicker(self, game, kind)
-        picker.connect("chosen", lambda _p, path: self.set_artwork(game, kind, path))
+        if kind == "icon":
+            picker.connect("chosen", lambda _p, path: self.set_launcher_icon(game, path))
+        else:
+            picker.connect("chosen", lambda _p, path: self.set_artwork(game, kind, path))
         picker.present(self)
+
+    def set_launcher_icon(self, game, source):
+        def done(changed, error):
+            if error:
+                self.toast(f"The icon could not be saved: {getattr(error, 'strerror', None) or error}")
+            elif changed:
+                self.toast("Icon updated")
+            else:
+                self.toast("Icon saved for the launcher")
+
+        auth.run_async(lambda: launcher.set_icon(game, source), done)
 
     def set_artwork(self, game, kind, source, quiet=False):
         try:

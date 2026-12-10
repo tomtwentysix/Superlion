@@ -14,7 +14,7 @@ from pathlib import Path
 
 from . import config as config_mod
 
-CACHE_VERSION = 6  # Raised when the extracted fields change, so old caches are rebuilt.
+CACHE_VERSION = 7  # Raised when the extracted fields change, so old caches are rebuilt.
 
 VR_NONE, VR_SUPPORTED, VR_REQUIRED = 0, 1, 2
 # Store categories: 31 "VR Support" (older), 53 "VR Supported", 54 "VR Only".
@@ -123,11 +123,13 @@ def _summary(node):
         "installdir": str((info.get("config") or {}).get("installdir", "")),
         "download_size": _download_size(info.get("depots") or {}),
         "builds": _builds(info.get("depots") or {}),
+        # The hash naming the game's .ico on Steam's servers, as used for launcher icons.
+        "icon": str(common.get("clienticon", "")),
     }
 
 
 def _parse(data):
-    """{appid: {"name", "type", "release", "vr", "genres", "installdir", "download_size", "builds"}}"""
+    """{appid: {"name", "type", "release", "vr", "genres", "installdir", "download_size", "builds", "icon"}}"""
     (magic,) = struct.unpack_from("<I", data, 0)
     if magic == MAGIC_V42:
         return _parse_shard(data)

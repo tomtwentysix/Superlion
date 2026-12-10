@@ -249,6 +249,8 @@ ART_LABELS = {
     "logo": "Logo",
     "header": "Wide Cover",
 }
+# The launcher icon is Superlion's own, not Steam artwork, so only the picker knows it.
+PICKER_LABELS = {**ART_LABELS, "icon": "Icon"}
 
 
 def _grid_files(config, appid, kind):
