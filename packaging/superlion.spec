@@ -1,5 +1,5 @@
 Name:           superlion
-Version:        0.11.6
+Version:        0.12.0
 Release:        1%{?dist}
 Summary:        Native Linux app for your Steam library
 License:        GPL-3.0-or-later
@@ -65,6 +65,13 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/uk.co.solarflareit.Su
 %{_datadir}/dnf5/repos.override.d/50-superlion.repo
 
 %changelog
+* Tue Dec 15 2026 Tom <tom@solarflareit.co.uk> - 0.12.0-1
+- Store pages offer a game's demo, and show Install Demo or Play Demo once it is in the library.
+- The store shows The Steam Awards, with each year's nominees and winners and a link to vote on Steam.
+- The Featured page starts with Steam's spotlights and the Daily Deal.
+- Steam's store categories, such as Survival and Metroidvania, can be browsed from the store's sidebar.
+- The app icon is slightly larger, to match the icons beside it in the dock.
+
 * Thu Dec 10 2026 Tom <tom@solarflareit.co.uk> - 0.11.6-1
 - Games can be added to the desktop's launcher from their context menu; the option is greyed out when the launcher already has them.
 - Launcher icons can be chosen from SteamGridDB or a file, and replace the default icon in existing launcher entries.
