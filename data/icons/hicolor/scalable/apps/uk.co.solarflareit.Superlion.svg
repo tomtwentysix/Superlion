@@ -2,7 +2,7 @@
 <!--
   Superlion: the flywheel of the Fowler B6 Super Lion "Supreme", seen from slightly below.
 
-  The wheel is drawn face-on and flattened a little (scale 1 x 0.95). Seen from
+  The wheel is drawn face-on and flattened a little (height 0.95 of width). Seen from
   below, anything further from the viewer appears lower and anything nearer
   appears higher, so:
   - the bare iron outside of the rim shows as a band beneath the face;
@@ -115,9 +115,9 @@
   </defs>
 
   <!-- Soft drop shadow. -->
-  <ellipse cx="64" cy="66" rx="54" ry="53" fill="#000" opacity="0.22" filter="url(#soften)"/>
+  <ellipse cx="64" cy="66" rx="57" ry="56" fill="#000" opacity="0.22" filter="url(#soften)"/>
 
-  <g transform="translate(64 60) scale(1 0.95)">
+  <g transform="translate(64 60) scale(1.055 1.0025)">
     <!-- Bare iron outside of the rim, seen beneath the face. -->
     <path d="M -54 0 L -54 8 A 54 54 0 0 0 54 8 L 54 0 Z" fill="url(#iron)"/>
 
