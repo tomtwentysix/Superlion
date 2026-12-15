@@ -25,6 +25,7 @@ CSS = """
 .cover-placeholder { background-color: alpha(currentColor, 0.08); }
 .game-tile { padding: 6px; }
 .store-capsule { padding: 6px; }
+.store-badge { padding: 4px 10px; border-radius: 999px; font-weight: bold; }
 .download-badge { padding: 8px 10px; border-radius: 10px; }
 /* Adwaita gives progress bars a 150 px minimum, wider than the space on a cover. */
 .download-badge progressbar trough, .download-badge progressbar progress { min-width: 0; }

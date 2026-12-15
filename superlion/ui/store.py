@@ -57,6 +57,8 @@ WISHLIST_SORTS = [
     ("Release Date", lambda item: -item.get("release", 0)),
 ]
 CAPSULE_W, CAPSULE_H = 292, 136
+SPOTLIGHT_W, SPOTLIGHT_H = 187, 224  # Half the size of Steam's tall spotlight art
+AWARDS_URL = f"{store_api.STORE}/steamawards/"
 LOGIN_URL = f"{store_api.STORE}/login/"
 # Payment happens only on Steam's own checkout page.
 CHECKOUT_URL = "https://checkout.steampowered.com/checkout/?accountcart=1"
@@ -89,7 +91,7 @@ def search_price(item):
 
 
 class Capsule(Gtk.Button):
-    def __init__(self, item, on_open):
+    def __init__(self, item, on_open, badge=""):
         # Centred, so a grid's wider cells do not stretch the picture.
         super().__init__(halign=Gtk.Align.CENTER, valign=Gtk.Align.START)
         self.add_css_class("flat")
@@ -101,6 +103,11 @@ class Capsule(Gtk.Button):
         frame.add_css_class("card")
         box.append(frame)
         images.load(item.get("large_capsule_image", ""), CAPSULE_W * 2, CAPSULE_H * 2, picture.set_paintable)
+        if badge:
+            label = Gtk.Label(label=badge, halign=Gtk.Align.START, valign=Gtk.Align.START, margin_top=6, margin_start=6)
+            label.add_css_class("osd")
+            label.add_css_class("store-badge")
+            frame.add_overlay(label)
 
         name = Gtk.Label(
             label=item.get("name", ""), xalign=0, ellipsize=Pango.EllipsizeMode.END, max_width_chars=1
@@ -120,6 +127,10 @@ class Capsule(Gtk.Button):
 
 def _scroller(child):
     return Gtk.ScrolledWindow(child=child, hscrollbar_policy=Gtk.PolicyType.NEVER, vexpand=True)
+
+
+def _row_scroller(row):
+    return Gtk.ScrolledWindow(child=row, vscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True)
 
 
 class StoreView(Gtk.Box):
@@ -165,6 +176,8 @@ class StoreView(Gtk.Box):
         self.stack.add_named(_scroller(grid_box), "grid")
 
         self.stack.add_named(self._build_wishlist_page(), "wishlist")
+        self.stack.add_named(self._build_awards_page(), "awards")
+        self.stack.add_named(self._build_categories_page(), "categories")
         self.stack.add_named(self._build_cart_page(), "cart")
 
         self.results = Gtk.ListBox(selection_mode=Gtk.SelectionMode.NONE)
@@ -215,6 +228,8 @@ class StoreView(Gtk.Box):
                 [("featured", "Featured", "superlion-featured-symbolic", "store")]
                 + [(key, title, icon, "store") for key, title, icon in CATEGORIES]
                 + [("genre:Free to Play", "Free to Play", "superlion-free-symbolic", "store"),
+                   ("awards", "The Steam Awards", "superlion-awards-symbolic", "store"),
+                   ("categories", "Categories", "view-grid-symbolic", "store"),
                    ("wishlist", "Wishlist", "starred-symbolic", "you"),
                    ("cart", "Cart", "superlion-cart-symbolic", "you")]
                 + [(f"genre:{genre}", genre, GENRES[genre], "browse") for genre in self.genres]
@@ -352,7 +367,16 @@ class StoreView(Gtk.Box):
         if self.view.startswith("after:"):
             self._show_after_hours()
         elif self.view == "featured":
-            self._show_sections([(title, self.featured.get(key, [])) for key, title, _icon in CATEGORIES])
+            self._show_sections(
+                [("Daily Deal", self.featured.get("daily_deal", []))]
+                + [(title, self.featured.get(key, [])) for key, title, _icon in CATEGORIES]
+            )
+            if self.featured.get("spotlights"):
+                self.home.prepend(self._spotlight_row(self.featured["spotlights"]))
+        elif self.view == "awards":
+            self._show_awards()
+        elif self.view == "categories":
+            self._show_categories()
         elif self.view == "wishlist":
             self._show_wishlist()
         elif self.view == "cart":
@@ -378,11 +402,184 @@ class StoreView(Gtk.Box):
                 if item["id"] not in seen:
                     seen.add(item["id"])
                     row.append(Capsule(item, self.window.open_store_app))
-            scroller = Gtk.ScrolledWindow(
-                child=row, vscrollbar_policy=Gtk.PolicyType.NEVER, propagate_natural_height=True
-            )
-            self.home.append(scroller)
+            self.home.append(_row_scroller(row))
         self.stack.set_visible_child_name("home")
+
+    def _spotlight_row(self, spotlights):
+        row = Gtk.Box(spacing=12, margin_start=12, margin_end=12)
+        for spot in spotlights:
+            picture = Gtk.Picture(content_fit=Gtk.ContentFit.COVER, can_shrink=True)
+            frame = Gtk.Overlay(child=picture, overflow=Gtk.Overflow.HIDDEN)
+            frame.set_size_request(SPOTLIGHT_W, SPOTLIGHT_H)
+            frame.add_css_class("card")
+            images.load(spot["image"], SPOTLIGHT_W * 2, SPOTLIGHT_H * 2, picture.set_paintable)
+            button = Gtk.Button(child=frame, tooltip_text=spot["name"].title())
+            button.add_css_class("flat")
+            button.add_css_class("store-capsule")
+            if spot["id"]:
+                button.connect("clicked", lambda _b, s=spot: self.window.open_store_app(s["id"]))
+            else:
+                button.connect("clicked", lambda _b, s=spot: self.window.open_web(s["url"], s["name"].title()))
+            row.append(button)
+        return _row_scroller(row)
+
+    def _show_awards(self):
+        serial, region = self._serial, self.window.store_region
+        year = self.awards_years[self.awards_year.get_selected()] if self.awards_shown else None
+        self.stack.set_visible_child_name("loading")
+
+        def work():
+            if year is not None:
+                shown, found = year, store_api.awards(year)
+            else:
+                # The newest year whose nominees are out.
+                for shown in reversed(self.awards_years):
+                    found = store_api.awards(shown)
+                    if any(award["nominees"] for award in found):
+                        break
+                else:
+                    shown, found = self.awards_years[-1], store_api.awards(self.awards_years[-1])
+            return shown, found, store_api.items([a for award in found for a in award["nominees"]], region)
+
+        def done(result, error):
+            if serial != self._serial:
+                return
+            if error:
+                self.error_page.set_description("Check your internet connection and try again.")
+                self.stack.set_visible_child_name("error")
+                return
+            shown, found, items = result
+            self.awards_shown = True
+            self._awards_loading = True
+            self.awards_year.set_selected(self.awards_years.index(shown))
+            self._awards_loading = False
+            self._fill_awards(shown, found, items)
+
+        auth.run_async(work, done)
+
+    def _fill_awards(self, year, found, items):
+        while child := self.awards_box.get_first_child():
+            self.awards_box.remove(child)
+        current = year == self.awards_years[-1]
+        self.awards_vote.set_visible(current)
+        if not any(award["nominees"] for award in found):
+            status = Adw.StatusPage(
+                icon_name="superlion-awards-symbolic", title="Nominees Not Announced",
+                description=f"Steam has not yet revealed the nominees for The Steam Awards {year}.",
+            )
+            self.awards_box.append(status)
+        for award in found:
+            if not award["nominees"]:
+                continue
+            heading = Gtk.Label(label=award["title"], xalign=0, margin_start=18)
+            heading.add_css_class("title-3")
+            self.awards_box.append(heading)
+            if award["description"]:
+                about = Gtk.Label(label=award["description"], xalign=0, wrap=True, margin_start=18, margin_end=18)
+                about.add_css_class("dim-label")
+                self.awards_box.append(about)
+            row = Gtk.Box(spacing=12, margin_start=12, margin_end=12)
+            nominees = sorted(award["nominees"], key=lambda a: a != award["winner"])
+            for appid in nominees:
+                if appid in items:
+                    badge = "Winner" if appid == award["winner"] else ""
+                    row.append(Capsule(items[appid], self.window.open_store_app, badge))
+            self.awards_box.append(_row_scroller(row))
+        self.stack.set_visible_child_name("awards")
+
+    def _build_awards_page(self):
+        self.awards_years = list(range(store_api.FIRST_AWARDS, GLib.DateTime.new_now_local().get_year() + 1))
+        self.awards_shown = False
+        self._awards_loading = False
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=24, margin_top=12, margin_bottom=24)
+        header = Gtk.Box(spacing=12, margin_start=18, margin_end=12)
+        title = Gtk.Label(label="The Steam Awards", xalign=0, hexpand=True)
+        title.add_css_class("title-2")
+        header.append(title)
+        self.awards_vote = Gtk.Button(label="Vote on Steam", valign=Gtk.Align.CENTER)
+        self.awards_vote.add_css_class("pill")
+        self.awards_vote.connect("clicked", lambda *_: self.window.open_web(AWARDS_URL, "The Steam Awards"))
+        header.append(self.awards_vote)
+        self.awards_year = Gtk.DropDown(
+            model=Gtk.StringList.new([str(y) for y in self.awards_years]), valign=Gtk.Align.CENTER,
+            tooltip_text="Year",
+        )
+        self.awards_year.connect("notify::selected", lambda *_: self._awards_loading or self._show_view())
+        header.append(self.awards_year)
+        box.append(header)
+        self.awards_box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12)
+        box.append(self.awards_box)
+        return _scroller(box)
+
+    def _build_categories_page(self):
+        self.hubs = None
+        box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL, spacing=12, margin_top=12, margin_bottom=24)
+        title = Gtk.Label(label="Categories", xalign=0, margin_start=18)
+        title.add_css_class("title-2")
+        box.append(title)
+        self.hub_buttons = Gtk.FlowBox(
+            selection_mode=Gtk.SelectionMode.NONE, column_spacing=6, row_spacing=6,
+            margin_start=12, margin_end=12, valign=Gtk.Align.START,
+        )
+        box.append(self.hub_buttons)
+        return _scroller(box)
+
+    def _show_categories(self):
+        self._serial += 1
+        if self.hubs is not None:
+            self.stack.set_visible_child_name("categories")
+            return
+        serial = self._serial
+        self.stack.set_visible_child_name("loading")
+
+        def done(hubs, error):
+            if serial != self._serial:
+                return
+            if error:
+                self.error_page.set_description("Check your internet connection and try again.")
+                self.stack.set_visible_child_name("error")
+                return
+            self.hubs = hubs
+            for hub in hubs:
+                button = Gtk.Button(label=hub["name"])
+                button.add_css_class("pill")
+                button.connect("clicked", lambda _b, h=hub: self._show_hub(h))
+                self.hub_buttons.append(button)
+            self.stack.set_visible_child_name("categories")
+
+        auth.run_async(store_api.category_hubs, done)
+
+    def _show_hub(self, hub):
+        self._serial += 1
+        serial, region = self._serial, self.window.store_region
+        self.stack.set_visible_child_name("loading")
+
+        def work():
+            return [
+                ("Top Sellers", store_api.hub_games(hub, region)),
+                ("New and Trending", store_api.hub_games(hub, region, sort=store_api.TRENDING)),
+                ("Specials", store_api.hub_games(hub, region, discounted=True)),
+            ]
+
+        def done(sections, error):
+            if serial != self._serial:
+                return
+            if error:
+                self.error_page.set_description("Check your internet connection and try again.")
+                self.stack.set_visible_child_name("error")
+                return
+            self._show_sections(sections)
+            header = Gtk.Box(spacing=6, margin_start=12)
+            back = Gtk.Button(icon_name="go-previous-symbolic", tooltip_text="All Categories")
+            back.add_css_class("flat")
+            back.connect("clicked", lambda *_: self._show_categories())
+            header.append(back)
+            title = Gtk.Label(label=hub["name"], xalign=0)
+            title.add_css_class("title-2")
+            header.append(title)
+            self.home.prepend(header)
+
+        auth.run_async(work, done)
 
     def _show_grid(self, title, items):
         self.grid_title.set_label(title)
@@ -904,6 +1101,10 @@ class StoreAppPage(Adw.NavigationPage):
         box.append(primary)
         self.add_button = primary
 
+        demo_id = next((d["appid"] for d in data.get("demos") or [] if d.get("appid")), None)
+        if demo_id and not (game is not None and game.props.installed):
+            box.append(self._demo_button(demo_id, data.get("name", "")))
+
         if game is None:
             self.wishlist_button = Gtk.Button()
             self.wishlist_button.add_css_class("pill")
@@ -917,6 +1118,22 @@ class StoreAppPage(Adw.NavigationPage):
         client.connect("clicked", lambda *_: self._open_uri(f"steam://store/{self.appid}"))
         box.append(client)
         return box
+
+    def _demo_button(self, demo_id, name):
+        demo = self.window.find_game(demo_id)
+        if demo is not None and demo.props.installed:
+            button = Gtk.Button(label="Play Demo")
+            button.connect("clicked", lambda *_: self._open_uri(f"steam://rungameid/{demo_id}"))
+        elif demo is not None:
+            button = Gtk.Button(label="Install Demo")
+            button.connect("clicked", lambda *_: self.window.install_game(demo_id, demo.props.name))
+        else:
+            # Steam's install dialog also adds the demo's free licence, which a written manifest cannot.
+            button = Gtk.Button(label="Download Demo")
+            button.connect("clicked", lambda *_: self.window.launch(
+                f"steam://install/{demo_id}", f"Opening the Steam install dialog for the {name} demo"))
+        button.add_css_class("pill")
+        return button
 
     def _options_popover(self, options):
         box = Gtk.Box(orientation=Gtk.Orientation.VERTICAL)

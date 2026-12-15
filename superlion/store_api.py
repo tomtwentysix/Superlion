@@ -8,6 +8,7 @@ roughly 200 requests every five minutes, so its requests are made one at a time.
 import hashlib
 import json
 import os
+import re
 import threading
 import time
 
@@ -41,7 +42,8 @@ def _cache_file(url, params):
     return config_mod.cache_dir() / "store" / f"{key}.json"
 
 
-def _get_json(url, params, ttl):
+def _get_json(url, params, ttl, read=None):
+    """The response's JSON, or what read(response) makes of it, cached for ttl seconds."""
     path = _cache_file(url, params)
     try:
         if time.time() - path.stat().st_mtime < ttl:
@@ -52,7 +54,7 @@ def _get_json(url, params, ttl):
         pass
     response = requests.get(url, params=params, timeout=TIMEOUT)
     response.raise_for_status()
-    data = response.json()
+    data = read(response) if read else response.json()
     # The store answers some failures with null or a list, which callers cannot use.
     if not isinstance(data, dict):
         raise requests.exceptions.InvalidJSONError(f"Unexpected store response from {url}", response=response)
@@ -64,12 +66,31 @@ def _get_json(url, params, ttl):
 
 
 def featured(region):
-    """Store home categories: {"specials": [...], "top_sellers": [...], ...}."""
+    """Store home categories: {"specials": [...], "top_sellers": [...], ...}.
+
+    "spotlights" holds the store's tall banners as {"name", "image", "url", "id"},
+    where "id" is the app ID when the banner is for one game, or 0.
+    """
     data = _get_json(f"{STORE}/api/featuredcategories", {"cc": region, "l": "english"}, LIST_TTL)
-    return {
+    lists = {
         key: [item for item in data.get(key, {}).get("items", []) if item.get("type") == 0]
         for key in ("specials", "top_sellers", "new_releases", "coming_soon")
     }
+    lists["daily_deal"], lists["spotlights"] = [], []
+    # Banners and the Daily Deal are under numbered keys, as categories of one item each.
+    for key in sorted((k for k in data if k.isdigit()), key=int):
+        for item in data[key].get("items", []):
+            if data[key].get("id") == "cat_dailydeal":
+                lists["daily_deal"].append({**item, "large_capsule_image": item.get("header_image", "")})
+            elif item.get("url"):
+                match = re.match(rf"{STORE}/app/(\d+)", item["url"])
+                lists["spotlights"].append({
+                    "name": item.get("name", ""),
+                    "image": item.get("header_image", ""),
+                    "url": item["url"],
+                    "id": int(match.group(1)) if match else 0,
+                })
+    return lists
 
 
 def genre(name, region):
@@ -89,6 +110,9 @@ ASSETS = "https://shared.akamai.steamstatic.com/store_item_assets/"
 # games are found by tags (Sexual Content, Hentai, Nudity) and then checked.
 AFTER_HOURS_DESCRIPTOR = 3
 AFTER_HOURS_TAGS = [12095, 9130, 6650]
+VOTES_URL = "https://api.steampowered.com/IStoreSalesService/GetVoteDefinitions/v1"
+# Earlier years' award pages predate the vote API and cannot be read.
+FIRST_AWARDS = 2023
 # Store query sort orders.
 TOP_SELLERS = 10
 TRENDING = 11
@@ -221,14 +245,89 @@ def after_hours(region, sort=TOP_SELLERS, tagid=None, coming_soon=False, discoun
         filters["price_filters"] = {"min_discount_percent": 1}
     elif free:
         filters["price_filters"] = {"only_free_items": True}
+    return [item for item in _query(region, filters, sort, 200) if item["after_hours"]]
+
+
+def _query(region, filters, sort, count):
     request = {
-        "query": {"count": 200, "sort": sort, "filters": filters},
+        "query": {"count": count, "sort": sort, "filters": filters},
         "context": {"language": "english", "country_code": region},
         "data_request": {"include_basic_info": True, **DATA_REQUEST},
     }
     data = _get_json(QUERY_URL, {"input_json": json.dumps(request)}, LIST_TTL)
-    found = [_item(i) for i in (data.get("response") or {}).get("store_items", []) if i.get("success") == 1]
-    return [item for item in found if item["after_hours"]]
+    return [_item(i) for i in (data.get("response") or {}).get("store_items", []) if i.get("success") == 1]
+
+
+def _page_queries(response):
+    """The query results a newer store page embeds for its scripts, which nothing public serves.
+
+    They are a JSON string, "queryData", inside the page's render context: {"queries":
+    [{"queryKey": [name, ...], "state": {"data": ...}}]}. Only the two used here are kept.
+    """
+    match = re.search(r'"queryData":("(?:[^"\\]|\\.)*")', response.text)
+    queries = json.loads(json.loads(match.group(1))).get("queries", []) if match else []
+    found = {q["queryKey"][0]: q for q in queries if q.get("queryKey")}
+    votes = found.get("StoreSales.GetVoteDefinitions")
+    hubs = found.get("CategoryHubDefinitions")
+    return {
+        "sale_appid": votes["queryKey"][1] if votes else 0,
+        "hubs": (hubs["state"].get("data") or []) if hubs else [],
+    }
+
+
+def category_hubs():
+    """Steam's tag-based store categories, such as Survival, in the store's order.
+
+    Each is {"handle", "name", "must", "any", "exclude"}: a game belongs when it has
+    every "must" tag, one of the "any" tags if there are some, and no "exclude" tag.
+    """
+    page = _get_json(f"{STORE}/steamawards/", {"l": "english"}, DETAILS_TTL, _page_queries)
+    return [
+        {
+            "handle": hub["handle"],
+            "name": hub["display_name"],
+            "must": hub.get("must_have_tags") or [],
+            "any": hub.get("any_one_of_tags") or [],
+            "exclude": hub.get("must_not_have_tags") or [],
+        }
+        for hub in page["hubs"]
+        if hub.get("type") == "tagids"
+    ]
+
+
+def hub_games(hub, region, sort=TOP_SELLERS, discounted=False):
+    """A category_hubs() category's games as a list of items()."""
+    filters = {
+        "type_filters": {"include_games": True},
+        "released_only": True,
+        "tagids_must_match": [{"tagids": [t]} for t in hub["must"]] + ([{"tagids": hub["any"]}] if hub["any"] else []),
+    }
+    if hub["exclude"]:
+        filters["tagids_exclude"] = hub["exclude"]
+    if discounted:
+        filters["price_filters"] = {"min_discount_percent": 1}
+    return [item for item in _query(region, filters, sort, 50) if not item["after_hours"]]
+
+
+def awards(year):
+    """The Steam Awards of a year as a list of {"title", "description", "nominees", "winner"}.
+
+    Nominees are app IDs, empty until Steam reveals them; "winner" is 0 until it is announced.
+    """
+    page = _get_json(f"{STORE}/steamawards/{year}/", {"l": "english"}, DETAILS_TTL, _page_queries)
+    if not page["sale_appid"]:
+        return []
+    request = {"sale_appid": page["sale_appid"], "language": "english"}
+    data = _get_json(VOTES_URL, {"input_json": json.dumps(request)}, LIST_TTL)
+    return [
+        {
+            "title": (vote.get("localization") or {}).get("title", ""),
+            "description": (vote.get("localization") or {}).get("award_description", ""),
+            "nominees": [d["appid"] for d in vote.get("app_discounts") or []],
+            "winner": vote.get("winner_appid", 0),
+        }
+        for vote in (data.get("response") or {}).get("votes", [])
+    ]
 
 
 def after_hours_search(term, region):
