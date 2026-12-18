@@ -245,6 +245,9 @@ class ProtonGroup(Adw.PreferencesGroup):
         description = source.description
         if variant in VARIANT_NOTES:
             description += f". {VARIANT_NOTES[variant]}"
+        if missing := source.missing():
+            names = ", ".join(missing[:-1]) + " and " + missing[-1] if len(missing) > 1 else missing[0]
+            description += f". It needs {names}, which {'are' if len(missing) > 1 else 'is'} not installed"
         group = Adw.ExpanderRow(title=source.name, subtitle=description,
                                 expanded=source.name in self._expanded)
 
@@ -271,7 +274,8 @@ class ProtonGroup(Adw.PreferencesGroup):
             published = datetime.fromisoformat(release.published.replace("Z", "+00:00")).strftime("%-d %B %Y")
             row = Adw.ActionRow(
                 title=source.version(release.tag),
-                subtitle=f"Released {published}, {GLib.format_size(archive['size'])} download",
+                subtitle=f"Released {published}, {GLib.format_size(archive['size'])} download" if archive["size"]
+                else f"Released {published}",
             )
             if release.tag in have:
                 label = Gtk.Label(label="Installed", valign=Gtk.Align.CENTER)

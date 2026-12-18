@@ -15,7 +15,7 @@ Superlion is a native Linux app for your Steam library, built with GTK 4 and lib
 - **A page for every game**: trailers, screenshots, news and install details. Play turns into Stop while it's running, and games can be moved, uninstalled or removed from here.
 - **Launch options without the guesswork**: switch over 100 common settings on and off, with warnings for ones that clash or do nothing.
 - **Library folders**: see what each drive holds, and move, uninstall, hide or collect several games at once.
-- **Compatibility tools**: install and update GE-Proton, Proton-CachyOS and the other Proton builds and Steam compatibility tools that ProtonPlus offers, such as Luxtorpeda and Boxtron, from Preferences.
+- **Compatibility tools**: install and update GE-Proton, Proton-CachyOS and the other Proton builds and Steam compatibility tools that ProtonPlus offers, such as Luxtorpeda, Boxtron and Steam Tinker Launch, from Preferences.
 - **The Steam store, natively**: browse with local prices, and manage your wishlist and cart.
 - **Downloads**: see what Steam's downloading, with progress on each game's cover, and start or resume updates without opening Steam.
 - **Non-Steam games**: add them from Files and match them to a store game for its artwork and news. Artwork can also come from [SteamGridDB](https://www.steamgriddb.com).

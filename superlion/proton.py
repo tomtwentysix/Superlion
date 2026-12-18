@@ -20,6 +20,7 @@ from . import vdf
 from .steam_settings import COMPAT_PATH, config_vdf_path
 
 GITHUB = "https://api.github.com/repos/{}/releases"
+COMMITS_URL = "https://api.github.com/repos/{}/commits"
 CODEBERG = "https://codeberg.org/api/v1/repos/{}/releases"
 MARKER = ".superlion"
 TIMEOUT = 20
@@ -41,6 +42,12 @@ class Source:
     # Whether the version file of a build installed by other means names its release tag.
     by_version_file: bool = True
     pinned: tuple = ()  # (tag, sha256) for releases that publish no checksum.
+    # Follow the newest commit of the default branch instead of releases. The tag is its hash.
+    commits: bool = False
+    # For a script that ships without Steam's manifests: the folder to install it as, and the
+    # internal name, display name and command line to write into them.
+    script: tuple = ()
+    requires: tuple = ()  # Commands it needs at run time.
 
     def archive_names(self, tag, variant):
         if self.pinned and tag not in dict(self.pinned):
@@ -49,12 +56,17 @@ class Source:
 
     def version(self, tag):
         """The tag as shown to the user, such as "GE-Proton11-11" or "Proton-CachyOS 11.0-20261014"."""
+        if self.commits:
+            return f"{self.name} {tag[:7]}"
         if tag.startswith(self.name):
             return tag
         return f"{self.name} {tag.removeprefix(self.tag_prefix).removesuffix('-slr')}"
 
     def variant_of(self, folder_name):
         return next((v for v in self.variants if v and folder_name.endswith(v)), self.variants[-1])
+
+    def missing(self):
+        return [c for c in self.requires if not shutil.which(c)]
 
     def default_variant(self):
         if "x86_64_v3" in self.variants and _cpu_has_v3():
@@ -129,6 +141,15 @@ SOURCES = [
         "Runs adventure games with the native ScummVM",
         ("roberta.tar.xz",), by_version_file=False,
         pinned=(("v0.1.0", "a1b2177004ee4bc3ee1c0d5c274d7cce1682dd8bf6c3a50602a4825c811f32ce"),),
+    ),
+    Source(
+        "Steam Tinker Launch", "sonic2kk/steamtinkerlaunch", "",
+        "Sets up mods, tools and options for each game from a window shown before it starts",
+        ("steamtinkerlaunch-{tag}.tar.gz",), by_version_file=False, commits=True,
+        # The names steamtinkerlaunch's own "compat add" writes, so games already set to it keep it.
+        script=("SteamTinkerLaunch", "Proton-stl", "Steam Tinker Launch", "steamtinkerlaunch"),
+        requires=("git", "pgrep", "pidof", "pkill", "tar", "unzip", "wget", "xdotool", "xprop", "xrandr",
+                  "xwininfo", "xxd", "yad"),
     ),
 ]
 
@@ -224,12 +245,34 @@ def releases(source):
         cached = _cache.get(source.repo)
         if cached and time.monotonic() - cached[0] < CACHE_SECONDS:
             return cached[1]
+    if source.commits:
+        found = _newest_commit(source)
+    else:
+        found = _releases(source)
+    with _cache_lock:
+        _cache[source.repo] = (time.monotonic(), found)
+    return found
+
+
+def _newest_commit(source):
+    response = requests.get(COMMITS_URL.format(source.repo), params={"per_page": 1},
+                            headers={"Accept": "application/vnd.github+json"}, timeout=TIMEOUT)
+    response.raise_for_status()
+    found = []
+    for item in response.json()[:1]:
+        sha = item["sha"]
+        archive = {"url": f"https://github.com/{source.repo}/archive/{sha}.tar.gz", "size": 0, "digest": None}
+        found.append(Release(sha, item["commit"]["committer"]["date"], {source.archive_names(sha, "")[0]: archive}))
+    return found
+
+
+def _releases(source):
     response = requests.get(
         source.api.format(source.repo), params={"per_page": RELEASES_SHOWN + 5, "limit": RELEASES_SHOWN + 5},
         headers={"Accept": "application/vnd.github+json"}, timeout=TIMEOUT,
     )
     response.raise_for_status()
-    found = [
+    return [
         Release(
             item["tag_name"], item.get("published_at") or "",
             {a["name"]: {"url": a["browser_download_url"], "size": a.get("size", 0), "digest": a.get("digest")}
@@ -238,9 +281,6 @@ def releases(source):
         for item in response.json()
         if not item.get("draft") and not item.get("prerelease")
     ][:RELEASES_SHOWN]
-    with _cache_lock:
-        _cache[source.repo] = (time.monotonic(), found)
-    return found
 
 
 def update_for(build, builds, found):
@@ -264,7 +304,12 @@ def update_for(build, builds, found):
 
 
 def _expected_checksum(source, release, archive):
-    """("sha512" or "sha256", hex digest) from a published sha512 file, GitHub's digest or a pinned one."""
+    """("sha512" or "sha256", hex digest) from a published sha512 file, GitHub's digest or a pinned one.
+
+    None for a commit's archive, which GitHub makes on request and publishes no checksum for.
+    """
+    if source.commits:
+        return None
     name = archive["name"]
     stem = name.removesuffix(".tar.gz").removesuffix(".tar.xz")
     sums = next((release.assets[n] for n in (f"{stem}.sha512sum", f"{name}.sha512sum", f"{name}.sha512")
@@ -294,7 +339,7 @@ def install(config, source, release, variant, progress, cancelled, replace=None)
         raise ValueError(f"{release.tag} has no build for this computer")
     base = tools_dir(config)
     base.mkdir(parents=True, exist_ok=True)
-    algorithm, expected = _expected_checksum(source, release, archive)
+    algorithm, expected = _expected_checksum(source, release, archive) or ("sha256", None)
     # An install cut short by quitting leaves its work folder behind; only one runs at a time.
     for leftover in base.glob(".superlion-*"):
         shutil.rmtree(leftover, ignore_errors=True)
@@ -315,7 +360,7 @@ def install(config, source, release, variant, progress, cancelled, replace=None)
                     done += len(chunk)
                     progress("download", done / total if total else 0.0)
         progress("check", 1.0)
-        if digest.hexdigest() != expected:
+        if expected and digest.hexdigest() != expected:
             raise ValueError("The download did not match its published checksum")
         progress("unpack", 0.0)
         unpacked = work / "unpacked"
@@ -323,6 +368,8 @@ def install(config, source, release, variant, progress, cancelled, replace=None)
             tar.extractall(unpacked, filter="data")
         download.unlink()
         folders = [p for p in unpacked.iterdir() if p.is_dir()]
+        if source.script and len(folders) == 1:
+            folders = [_add_manifests(folders[0], source.script)]
         if len(folders) != 1 or not (folders[0] / "compatibilitytool.vdf").is_file():
             raise ValueError("The download is not a compatibility tool")
         new = folders[0]
@@ -341,6 +388,18 @@ def install(config, source, release, variant, progress, cancelled, replace=None)
         shutil.move(target, work / "old")
         shutil.move(new, target)
         return replace.path
+
+
+def _add_manifests(folder, script):
+    name, internal, display, command = script
+    (folder / command).chmod(0o755)
+    (folder / "compatibilitytool.vdf").write_text(vdf.dumps({"compatibilitytools": {"compat_tools": {internal: {
+        "install_path": ".", "display_name": display, "from_oslist": "windows", "to_oslist": "linux",
+    }}}}))
+    (folder / "toolmanifest.vdf").write_text(vdf.dumps({"manifest": {
+        "commandline": f"/{command} run", "commandline_waitforexitandrun": f"/{command} waitforexitandrun",
+    }}))
+    return folder.rename(folder.with_name(name))
 
 
 def remove(build):
