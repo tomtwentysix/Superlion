@@ -1,4 +1,4 @@
-"""Custom Proton builds in Preferences: installed builds, their updates, and installing more."""
+"""Compatibility tools in Preferences: installed tools, their updates, and installing more."""
 
 import threading
 from datetime import datetime
@@ -75,8 +75,8 @@ def start_install(window, source, release, variant, toast, replace=None):
 class ProtonGroup(Adw.PreferencesGroup):
     def __init__(self, dialog, window):
         super().__init__(
-            title="Proton Builds",
-            description="Custom versions of Proton that Steam can run Windows games with",
+            title="Compatibility Tools",
+            description="Custom versions of Proton, and other tools Steam can run games with",
         )
         self.dialog = dialog
         self.window = window
@@ -85,12 +85,21 @@ class ProtonGroup(Adw.PreferencesGroup):
         self._rows = []
         self._watch = 0
         self._install_page = None
+        self._asked = set()
+        self._expanded = set()
 
         install = Gtk.Button(label="Install…", valign=Gtk.Align.CENTER)
         install.connect("clicked", lambda *_: self._open_install())
         self.set_header_suffix(install)
         self.refresh()
-        for source in proton.SOURCES:
+        self._fetch({b.source for b in proton.installed(window.config) if b.source})
+
+    def _fetch(self, sources):
+        """Look up releases, only as they are needed, as GitHub allows 60 requests an hour."""
+        for source in sources:
+            if source.name in self._asked:
+                continue
+            self._asked.add(source.name)
             run_async(lambda s=source: proton.releases(s), lambda r, e, s=source: self._got_releases(s, r, e))
 
     def toast(self, text):
@@ -118,7 +127,7 @@ class ProtonGroup(Adw.PreferencesGroup):
             self._add(self._build_row(build, builds))
         if not builds and not _job:
             self._add(Adw.ActionRow(
-                title="No Custom Proton Builds",
+                title="No Compatibility Tools",
                 subtitle="GE-Proton and Proton-CachyOS can fix games that Valve's Proton cannot run well",
             ))
 
@@ -214,34 +223,45 @@ class ProtonGroup(Adw.PreferencesGroup):
 
     def _open_install(self):
         self._install_page = Adw.PreferencesPage()
-        self._install_groups = []
+        self._install_group = None
         self._fill_install_page()
+        self._fetch(proton.SOURCES)
         toolbar = Adw.ToolbarView(content=self._install_page)
         toolbar.add_top_bar(Adw.HeaderBar())
-        page = Adw.NavigationPage(title="Install Proton", child=toolbar)
+        page = Adw.NavigationPage(title="Install a Compatibility Tool", child=toolbar)
         page.connect("hidden", lambda *_: setattr(self, "_install_page", None))
         self.dialog.push_subpage(page)
 
     def _fill_install_page(self):
-        for group in self._install_groups:
-            self._install_page.remove(group)
-        self._install_groups = [self._source_group(source) for source in proton.SOURCES]
-        for group in self._install_groups:
-            self._install_page.add(group)
+        if self._install_group:
+            self._install_page.remove(self._install_group)
+        self._install_group = Adw.PreferencesGroup()
+        for source in proton.SOURCES:
+            self._install_group.add(self._source_row(source))
+        self._install_page.add(self._install_group)
 
-    def _source_group(self, source):
+    def _source_row(self, source):
         variant = source.default_variant()
         description = source.description
         if variant in VARIANT_NOTES:
             description += f". {VARIANT_NOTES[variant]}"
-        group = Adw.PreferencesGroup(title=source.name, description=description)
+        group = Adw.ExpanderRow(title=source.name, subtitle=description,
+                                expanded=source.name in self._expanded)
+
+        def expanded(row, _param):
+            if row.get_expanded():
+                self._expanded.add(source.name)
+            else:
+                self._expanded.discard(source.name)
+
+        group.connect("notify::expanded", expanded)
         if source.name not in self.releases:
             row = Adw.ActionRow(title="Looking for Versions…")
             row.add_suffix(Adw.Spinner())
-            group.add(row)
+            group.add_row(row)
             return group
         if source.name in self.errors:
-            group.add(Adw.ActionRow(title="Versions Not Available", subtitle=self.errors[source.name]))
+            group.add_row(Adw.ActionRow(title="Versions Not Available", subtitle=self.errors[source.name]))
             return group
         have = {b.tag for b in proton.installed(self.window.config) if b.source == source and b.variant == variant}
         for release in self.releases[source.name]:
@@ -261,5 +281,5 @@ class ProtonGroup(Adw.PreferencesGroup):
                 button = Gtk.Button(label="Install", valign=Gtk.Align.CENTER, sensitive=not _job)
                 button.connect("clicked", lambda *_, r=release: self._install(source, r, variant))
                 row.add_suffix(button)
-            group.add(row)
+            group.add_row(row)
         return group

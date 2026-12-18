@@ -1,7 +1,8 @@
-"""Custom Proton builds in Steam's compatibilitytools.d, installed from GitHub releases.
+"""Compatibility tools in Steam's compatibilitytools.d, installed from upstream releases.
 
-Proton builds carry a "version" file holding "<unix time> <release tag>", which is
-how an installed build is matched to its source, whatever its folder is called.
+Superlion writes a ".superlion" file into each tool it installs, holding the source's
+name and the release tag on two lines. Proton builds installed by other means are
+recognised by their "version" file, which holds "<unix time> <release tag>".
 """
 
 import hashlib
@@ -18,11 +19,13 @@ import requests
 from . import vdf
 from .steam_settings import COMPAT_PATH, config_vdf_path
 
-RELEASES_URL = "https://api.github.com/repos/{}/releases"
+GITHUB = "https://api.github.com/repos/{}/releases"
+CODEBERG = "https://codeberg.org/api/v1/repos/{}/releases"
+MARKER = ".superlion"
 TIMEOUT = 20
 CHUNK = 1 << 20
 RELEASES_SHOWN = 15
-CACHE_SECONDS = 600
+CACHE_SECONDS = 1800
 V3_FLAGS = {"avx2", "bmi1", "bmi2", "f16c", "fma", "movbe", "xsave"}
 
 
@@ -32,12 +35,17 @@ class Source:
     repo: str
     tag_prefix: str
     description: str
+    assets: tuple  # Archive names, formatted with tag, variant and version (the tag without its "v").
     variants: tuple = ("",)
+    api: str = GITHUB
+    # Whether the version file of a build installed by other means names its release tag.
+    by_version_file: bool = True
+    pinned: tuple = ()  # (tag, sha256) for releases that publish no checksum.
 
     def archive_names(self, tag, variant):
-        if self.repo == "GloriousEggroll/proton-ge-custom":
-            return [f"{tag}-x86_64.tar.gz", f"{tag}.tar.gz"]  # Older releases have no architecture.
-        return [f"proton-{tag}-{variant}.tar.xz"]
+        if self.pinned and tag not in dict(self.pinned):
+            return []
+        return [a.format(tag=tag, variant=variant, version=tag.removeprefix("v")) for a in self.assets]
 
     def version(self, tag):
         """The tag as shown to the user, such as "GE-Proton11-11" or "Proton-CachyOS 11.0-20261014"."""
@@ -58,11 +66,69 @@ SOURCES = [
     Source(
         "GE-Proton", "GloriousEggroll/proton-ge-custom", "GE-Proton",
         "Valve's Proton with extra fixes and media codecs, by GloriousEggroll",
+        ("{tag}-x86_64.tar.gz", "{tag}.tar.gz"),  # Older releases have no architecture.
     ),
     Source(
         "Proton-CachyOS", "CachyOS/proton-cachyos", "cachyos-",
         "Proton tuned for performance, with fixes from the CachyOS project",
-        variants=("x86_64_v3", "x86_64"),
+        ("proton-{tag}-{variant}.tar.xz",), variants=("x86_64_v3", "x86_64"),
+    ),
+    Source(
+        "DW-Proton", "dawn-winery/dwproton-mirror", "dwproton-",
+        "Proton with extra game fixes, by Dawn Winery",
+        ("{tag}-x86_64.tar.xz",),
+    ),
+    Source(
+        "Proton-Wineland", "nanomatters/proton-cachyos", "wineland-",
+        "Proton-CachyOS with native Wayland turned on and fixes for windows and graphics",
+        ("proton-{tag}-{variant}.tar.xz",), variants=("x86_64_v3", "x86_64"),
+    ),
+    Source(
+        "Proton-EM", "BananaWorks07/Proton", "EM-",
+        "Experimental Proton with FSR 4 upscaling, HDR and Wine Wayland improvements",
+        ("proton-{tag}.tar.xz",),
+    ),
+    Source(
+        "Luxtorpeda", "luxtorpeda/luxtorpeda", "v",
+        "Runs supported games with native Linux engines instead of Proton",
+        ("luxtorpeda-{tag}.tar.xz",), api=CODEBERG, by_version_file=False,
+    ),
+    Source(
+        "Proton-RTSP", "SpookySkeletons/proton-rtsp", "proton-rtsp-",
+        "Proton Experimental with media playback fixes, for VRChat video streams",
+        ("{tag}.tar.gz",), by_version_file=False,
+    ),
+    Source(
+        "Rosemary", "microlift/rosemary", "v",
+        "Runs macOS games on Linux",
+        ("rosemary-steam-tool-{version}-x86_64.tar.gz",), by_version_file=False,
+    ),
+    Source(
+        "WE-Proton", "SHORiN-KiWATA/we-proton", "we-proton-",
+        "GE-Proton with fixes for Tencent WeGame and games without kernel anti-cheat",
+        ("{tag}.tar.xz",),
+    ),
+    Source(
+        "Proton-Anime", "MrLGamer/proton-anime", "Anime-Proton",
+        "GE-Proton with fixes for anime gacha games and their launchers",
+        ("{tag}.tar.gz",),
+    ),
+    Source(
+        "Proton-HEVC", "changeforan/zzz-cloud-hevc", "Proton-HEVC",
+        "Experimental Proton with hardware HEVC decoding, for cloud gaming clients",
+        ("{tag}.tar.gz",),
+    ),
+    Source(
+        "Boxtron", "dreamer/boxtron", "v",
+        "Runs DOS games with the native DOSBox",
+        ("boxtron.tar.xz",), by_version_file=False,
+        pinned=(("v0.5.4", "7988396536cfe16e886e7d12d73b9fe7aa92b70d216282f5c8e40cb001d5c979"),),
+    ),
+    Source(
+        "Roberta", "dreamer/roberta", "v",
+        "Runs adventure games with the native ScummVM",
+        ("roberta.tar.xz",), by_version_file=False,
+        pinned=(("v0.1.0", "a1b2177004ee4bc3ee1c0d5c274d7cce1682dd8bf6c3a50602a4825c811f32ce"),),
     ),
 ]
 
@@ -83,7 +149,7 @@ class Build:
     path: Path
     name: str  # Internal name written to CompatToolMapping.
     label: str
-    tag: str  # "" when the folder has no version file, as with SteamTinkerLaunch.
+    tag: str  # "" when the folder has neither file, as with SteamTinkerLaunch.
     source: Source | None
     variant: str
 
@@ -113,7 +179,23 @@ def tools_dir(config):
 
 
 def source_for(tag):
-    return next((s for s in SOURCES if tag.startswith(s.tag_prefix)), None)
+    return next((s for s in SOURCES if s.by_version_file and tag.startswith(s.tag_prefix)), None)
+
+
+def _identify(folder):
+    """(tag, Source or None) of an installed folder."""
+    try:
+        name, tag = (folder / MARKER).read_text().split("\n")[:2]
+        source = next((s for s in SOURCES if s.name == name), None)
+        if source and tag:
+            return tag, source
+    except (OSError, ValueError):
+        pass
+    try:
+        tag = (folder / "version").read_text().split()[-1].removesuffix("+")  # Proton-EM ends its tag with "+".
+    except (OSError, IndexError):
+        return "", None
+    return tag, source_for(tag)
 
 
 def installed(config):
@@ -125,11 +207,7 @@ def installed(config):
         except (OSError, ValueError):
             continue
         name, info = next(iter(entries.items()), (folder.name, {}))
-        try:
-            tag = (folder / "version").read_text().split()[-1]
-        except (OSError, IndexError):
-            tag = ""
-        source = source_for(tag)
+        tag, source = _identify(folder)
         variant = source.variant_of(folder.name) if source else ""
         label = info.get("display_name", name) if isinstance(info, dict) else name
         builds.append(Build(folder, name, label, tag, source, variant))
@@ -147,7 +225,7 @@ def releases(source):
         if cached and time.monotonic() - cached[0] < CACHE_SECONDS:
             return cached[1]
     response = requests.get(
-        RELEASES_URL.format(source.repo), params={"per_page": RELEASES_SHOWN + 5},
+        source.api.format(source.repo), params={"per_page": RELEASES_SHOWN + 5, "limit": RELEASES_SHOWN + 5},
         headers={"Accept": "application/vnd.github+json"}, timeout=TIMEOUT,
     )
     response.raise_for_status()
@@ -185,10 +263,12 @@ def update_for(build, builds, found):
     return found[0] if newest is build else None
 
 
-def _expected_checksum(release, archive):
-    """("sha512" or "sha256", hex digest) from the published .sha512sum, else GitHub's digest."""
-    stem = archive["name"].removesuffix(".tar.gz").removesuffix(".tar.xz")
-    sums = release.assets.get(f"{stem}.sha512sum")
+def _expected_checksum(source, release, archive):
+    """("sha512" or "sha256", hex digest) from a published sha512 file, GitHub's digest or a pinned one."""
+    name = archive["name"]
+    stem = name.removesuffix(".tar.gz").removesuffix(".tar.xz")
+    sums = next((release.assets[n] for n in (f"{stem}.sha512sum", f"{name}.sha512sum", f"{name}.sha512")
+                 if n in release.assets), None)
     if sums:
         response = requests.get(sums["url"], timeout=TIMEOUT)
         response.raise_for_status()
@@ -196,6 +276,8 @@ def _expected_checksum(release, archive):
     if archive.get("digest") and ":" in archive["digest"]:
         algorithm, value = archive["digest"].split(":", 1)
         return algorithm, value.lower()
+    if pinned := dict(source.pinned).get(release.tag):
+        return "sha256", pinned
     raise ValueError("The release has no published checksum")
 
 
@@ -212,7 +294,7 @@ def install(config, source, release, variant, progress, cancelled, replace=None)
         raise ValueError(f"{release.tag} has no build for this computer")
     base = tools_dir(config)
     base.mkdir(parents=True, exist_ok=True)
-    algorithm, expected = _expected_checksum(release, archive)
+    algorithm, expected = _expected_checksum(source, release, archive)
     # An install cut short by quitting leaves its work folder behind; only one runs at a time.
     for leftover in base.glob(".superlion-*"):
         shutil.rmtree(leftover, ignore_errors=True)
@@ -242,8 +324,9 @@ def install(config, source, release, variant, progress, cancelled, replace=None)
         download.unlink()
         folders = [p for p in unpacked.iterdir() if p.is_dir()]
         if len(folders) != 1 or not (folders[0] / "compatibilitytool.vdf").is_file():
-            raise ValueError("The download is not a Proton build")
+            raise ValueError("The download is not a compatibility tool")
         new = folders[0]
+        (new / MARKER).write_text(f"{source.name}\n{release.tag}\n")
         if cancelled():
             raise Cancelled()
         if replace is None:
