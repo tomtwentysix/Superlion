@@ -1,5 +1,5 @@
 Name:           superlion
-Version:        0.12.0
+Version:        0.13.0
 Release:        1%{?dist}
 Summary:        Native Linux app for your Steam library
 License:        GPL-3.0-or-later
@@ -65,6 +65,11 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/uk.co.solarflareit.Su
 %{_datadir}/dnf5/repos.override.d/50-superlion.repo
 
 %changelog
+* Fri Dec 18 2026 Tom <tom@solarflareit.co.uk> - 0.13.0-1
+- Preferences can install and update the other compatibility tools ProtonPlus offers for Steam: DW-Proton, Proton-Wineland, Proton-EM, Luxtorpeda, Proton-RTSP, Rosemary, WE-Proton, Proton-Anime, Proton-HEVC, Boxtron and Roberta.
+- The install page lists each compatibility tool as a row that expands to show its versions.
+- A game's Manage menu can run Protontricks on its Proton prefix, when Protontricks is installed natively or from Flathub.
+
 * Tue Dec 15 2026 Tom <tom@solarflareit.co.uk> - 0.12.0-1
 - Store pages offer a game's demo, and show Install Demo or Play Demo once it is in the library.
 - The store shows The Steam Awards, with each year's nominees and winners and a link to vote on Steam.
