@@ -1,5 +1,5 @@
 Name:           superlion
-Version:        0.13.0
+Version:        0.13.1
 Release:        1%{?dist}
 Summary:        Native Linux app for your Steam library
 License:        GPL-3.0-or-later
@@ -65,6 +65,10 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/uk.co.solarflareit.Su
 %{_datadir}/dnf5/repos.override.d/50-superlion.repo
 
 %changelog
+* Fri Dec 18 2026 Tom <tom@solarflareit.co.uk> - 0.13.1-1
+- Preferences can install and update Steam Tinker Launch as a compatibility tool, following its newest commit.
+- The install page names any commands a compatibility tool needs that are not installed.
+
 * Fri Dec 18 2026 Tom <tom@solarflareit.co.uk> - 0.13.0-1
 - Preferences can install and update the other compatibility tools ProtonPlus offers for Steam: DW-Proton, Proton-Wineland, Proton-EM, Luxtorpeda, Proton-RTSP, Rosemary, WE-Proton, Proton-Anime, Proton-HEVC, Boxtron and Roberta.
 - The install page lists each compatibility tool as a row that expands to show its versions.
