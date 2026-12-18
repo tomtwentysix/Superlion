@@ -2,7 +2,7 @@
 
 from gi.repository import Adw, Gio, GLib, Gtk, Pango
 
-from .. import downloads, game_collections, launcher, library, mod_managers, owned, sunshine
+from .. import downloads, game_collections, launcher, library, mod_managers, owned, protontricks, sunshine
 from . import images, move_dialog
 
 COVER_W, COVER_H = 150, 225
@@ -227,6 +227,9 @@ def game_menu(window, game, page=None):
         if prefix:
             places.append("Open Compatibility Files", "game.prefix")
             action("prefix", lambda: window.open_folder(prefix))
+            if protontricks.command(window.config.steam_root):
+                places.append("Run Protontricks", "game.protontricks")
+                action("protontricks", lambda: window.run_protontricks(game))
     if game.props.store_appid:
         places.append("View in Store", "game.store")
         action("store", lambda: window.open_store_app(game.props.store_appid, game.props.name))

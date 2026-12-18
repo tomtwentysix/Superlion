@@ -3,8 +3,8 @@
 from gi.repository import Adw, Gio, GLib, GObject, Gtk
 
 from .. import (
-    appinfo, auth, game_collections, installer, launcher, library, mod_managers, owned, pending, steam_control,
-    steam_match, steam_settings, sunshine,
+    appinfo, auth, game_collections, installer, launcher, library, mod_managers, owned, pending, protontricks,
+    steam_control, steam_match, steam_settings, sunshine,
 )
 from .. import config as config_mod
 from .. import display
@@ -987,6 +987,12 @@ class SuperlionWindow(Adw.ApplicationWindow):
 
     def open_folder(self, path):
         Gtk.FileLauncher(file=Gio.File.new_for_path(str(path))).launch(self, None, self._launched)
+
+    def run_protontricks(self, game):
+        try:
+            protontricks.run(self.config, game.props.appid)
+        except OSError as error:
+            self.toast(f"Protontricks could not be started: {error.strerror}")
 
     def open_client_store(self):
         if self.steam_held():
