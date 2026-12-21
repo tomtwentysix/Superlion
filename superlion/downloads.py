@@ -2,7 +2,7 @@
 
 Steam writes each app's state flags and byte counts to its appmanifest, but
 rarely rewrites them mid-download, so a running download can still read as
-started-but-paused there. Its content log records every state change as it
+started-but-paused there, with the byte counts from when it started. Its content log records every state change as it
 happens, so while Steam runs the log's latest state wins. Superlion only reads
 these; downloads are controlled in Steam itself.
 """
@@ -74,8 +74,8 @@ def _status(flags):
 def _staged_on_disk(folder):
     """Bytes allocated under a steamapps/downloading/<appid> folder.
 
-    Steam leaves the manifest's byte counts at 0 until a download stops, but
-    stages its files here as it goes. Allocated rather than apparent sizes,
+    Steam only rewrites the manifest's byte counts when a download starts or
+    stops, but stages its files here as it goes. Allocated rather than apparent sizes,
     since Steam writes chunks out of order into sparse files.
     """
     total = 0
@@ -160,18 +160,24 @@ def scan(config, appids=None):
             number = lambda key: int(state.get(key, "0") or 0)  # noqa: E731
             if status == "paused" and not flags & UPDATE_REQUIRED and not number("BytesToDownload"):
                 continue  # A leftover paused flag with nothing to fetch; Steam does not list these.
-            staged = number("BytesStaged")
-            if status == "downloading" and not number("BytesDownloaded") and not staged:
-                staged = _staged_on_disk(steamapps / "downloading" / str(appid))
+            downloaded, total = number("BytesDownloaded"), number("BytesToDownload")
+            staged, stage_total = number("BytesStaged"), number("BytesToStage")
+            if status == "downloading":
+                on_disk = _staged_on_disk(steamapps / "downloading" / str(appid))
+                if on_disk > staged:
+                    staged = on_disk
+                    if total and stage_total:
+                        # Steam downloads compressed chunks, so scale staged bytes to downloaded ones.
+                        downloaded = max(downloaded, min(total, on_disk * total // stage_total))
             found[appid] = Download(
                 appid=appid,
                 name=state.get("name", str(appid)),
                 status=status,
                 detail=detail,
-                downloaded=number("BytesDownloaded"),
-                total=number("BytesToDownload"),
+                downloaded=downloaded,
+                total=total,
                 staged=staged,
-                stage_total=number("BytesToStage"),
+                stage_total=stage_total,
                 scheduled=number("ScheduledAutoUpdate"),
             )
     order = {"downloading": 0, "paused": 1, "waiting": 2}
