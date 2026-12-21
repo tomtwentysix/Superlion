@@ -1,5 +1,5 @@
 Name:           superlion
-Version:        0.13.1
+Version:        0.13.2
 Release:        1%{?dist}
 Summary:        Native Linux app for your Steam library
 License:        GPL-3.0-or-later
@@ -65,6 +65,9 @@ desktop-file-validate %{buildroot}%{_datadir}/applications/uk.co.solarflareit.Su
 %{_datadir}/dnf5/repos.override.d/50-superlion.repo
 
 %changelog
+* Mon Dec 21 2026 Tom <tom@solarflareit.co.uk> - 0.13.2-1
+- Downloads show how much has been downloaded as it happens, instead of the amount when the download started.
+
 * Fri Dec 18 2026 Tom <tom@solarflareit.co.uk> - 0.13.1-1
 - Preferences can install and update Steam Tinker Launch as a compatibility tool, following its newest commit.
 - The install page names any commands a compatibility tool needs that are not installed.
